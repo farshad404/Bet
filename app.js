@@ -2895,6 +2895,99 @@ function exportCSV() {
 
 const MAX_PREDS_PER_MATCH = 3;
 
+/* ============================================================
+   MULTI-PREDICTION STORAGE API  (Part 2)
+   Centralized, backward-compatible access to:
+       db.predictions[matchId][userId] = [ pred1, pred2, pred3 ]
+   Rules enforced here, at the data layer:
+     • Up to MAX_PREDS_PER_MATCH (3) predictions per user per match
+     • Each prediction is stored independently as its own array item
+     • Predictions can be edited / deleted only before the match starts
+     • Predictions are locked once the match has started / finished
+     • Legacy single-object predictions are read as a 1-element array
+   These helpers are ADDITIVE — existing inline access keeps working
+   unchanged; new/refactored code can route through this API to get
+   the rules enforced consistently.
+   ============================================================ */
+
+/* Normalize any stored value (legacy single object OR new array) into an array. */
+function mpNormalizePredList(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (raw && typeof raw === 'object') return [{ type: 'result', ...raw }];
+  return [];
+}
+
+/* Resolve a match argument that may be either a matchId string or a match object. */
+function mpResolveMatch(matchOrId) {
+  if (matchOrId && typeof matchOrId === 'object') return matchOrId;
+  return db.matches.find(m => m.id === matchOrId) || null;
+}
+
+/* A match is locked once it is finished OR its kickoff time has passed. */
+function mpIsMatchLocked(matchOrId) {
+  const m = mpResolveMatch(matchOrId);
+  if (!m) return false;
+  if (m.status === 'finished') return true;
+  return !!(m.date && Date.now() > new Date(m.date).getTime());
+}
+
+/* Read a user's predictions for a match as a normalized array (never null). */
+function mpGetPredictions(matchId, userId) {
+  return mpNormalizePredList((db.predictions[matchId] || {})[userId]);
+}
+
+/* How many more predictions this user may still add for this match. */
+function mpRemainingSlots(matchId, userId) {
+  return Math.max(0, MAX_PREDS_PER_MATCH - mpGetPredictions(matchId, userId).length);
+}
+
+/* Whether a user can still add a prediction (match unlocked AND under the cap). */
+function mpCanAddPrediction(matchId, userId) {
+  return !mpIsMatchLocked(matchId) && mpRemainingSlots(matchId, userId) > 0;
+}
+
+/* Replace a user's full prediction list (enforces lock + 3-cap).
+   Passing an empty list clears the user's predictions for the match.
+   Returns the stored array, or null if the match is locked. */
+function mpSetPredictions(matchId, userId, predictions) {
+  if (mpIsMatchLocked(matchId)) return null;
+  const list = (predictions || []).slice(0, MAX_PREDS_PER_MATCH);
+  if (!db.predictions[matchId]) db.predictions[matchId] = {};
+  if (list.length) db.predictions[matchId][userId] = list;
+  else delete db.predictions[matchId][userId];
+  save();
+  return list;
+}
+
+/* Append one prediction (enforces lock + 3-cap).
+   Returns the new array, or null if the match is locked or already full. */
+function mpAddPrediction(matchId, userId, prediction) {
+  if (!mpCanAddPrediction(matchId, userId)) return null;
+  const list = mpGetPredictions(matchId, userId);
+  list.push(prediction);
+  return mpSetPredictions(matchId, userId, list);
+}
+
+/* Edit one prediction slot in place (enforces lock).
+   Returns the new array, or null if the match is locked or index is invalid. */
+function mpUpdatePrediction(matchId, userId, index, prediction) {
+  if (mpIsMatchLocked(matchId)) return null;
+  const list = mpGetPredictions(matchId, userId);
+  if (index < 0 || index >= list.length) return null;
+  list[index] = prediction;
+  return mpSetPredictions(matchId, userId, list);
+}
+
+/* Delete one prediction slot (enforces lock).
+   Returns the new array, or null if the match is locked or index is invalid. */
+function mpDeletePrediction(matchId, userId, index) {
+  if (mpIsMatchLocked(matchId)) return null;
+  const list = mpGetPredictions(matchId, userId);
+  if (index < 0 || index >= list.length) return null;
+  list.splice(index, 1);
+  return mpSetPredictions(matchId, userId, list);
+}
+
 /* ── LABEL HELPERS ── */
 function mpSlotLabel(p) {
   const type = p.type || 'result';
@@ -3138,7 +3231,7 @@ function saveMultiPredictions() {
       sl.id = 'mp' + i + '_' + Date.now();
       sl.savedAt = new Date().toISOString();
     });
-    db.predictions[matchId][uid] = slots;
+    db.predictions[matchId][uid] = slots.slice(0, MAX_PREDS_PER_MATCH);
     saved++;
   }
   save();
