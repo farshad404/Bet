@@ -91,6 +91,8 @@ function getUserStats(userId, seasonId) {
       if (type === 'exact' || (p.homeGoals !== undefined && p.awayGoals !== undefined)) {
         const exOk = p.homeGoals === m.homeScore && p.awayGoals === m.awayScore;
         if (exOk) matchExactWin = true;
+        // Part 3: an exact-score pick also counts as a correct outcome when applicable
+        if (type === 'exact' && mpImpliedOutcome(p.homeGoals, p.awayGoals) === actualOutcome) matchOutWin = true;
       }
     }
     if (matchOutWin || matchExactWin) { outWins++; streak.push('W'); }
@@ -3009,7 +3011,12 @@ function mpEvalPred(p, m) {
   const hs = m.homeScore ?? 0, as = m.awayScore ?? 0;
   const ao = getActualOutcome(m);
   if (type === 'result' || p.outcome) return p.outcome === ao;
-  if (type === 'exact') return p.homeGoals === hs && p.awayGoals === as;
+  if (type === 'exact') {
+    if (p.homeGoals === hs && p.awayGoals === as) return true;
+    // Part 3: an exact-score pick also counts as correct when its implied
+    // outcome (home/draw/away) matches the real result.
+    return mpImpliedOutcome(p.homeGoals, p.awayGoals) === ao;
+  }
   if (type === 'btts') {
     const btts = hs > 0 && as > 0;
     return p.value === 'yes' ? btts : !btts;
@@ -3020,6 +3027,32 @@ function mpEvalPred(p, m) {
     return p.value === 'over' ? total > gl : total < gl;
   }
   return false;
+}
+
+/* ── OUTCOME IMPLIED BY A SCORELINE (Part 3) ──
+   Lets exact-score picks earn outcome credit when the precise score misses. */
+function mpImpliedOutcome(hg, ag) {
+  if (hg > ag) return 'home';
+  if (hg < ag) return 'away';
+  return 'draw';
+}
+
+/* ── SCORE A SINGLE PREDICTION SLOT (Part 3) ──
+   Returns { correct, points }. Correctness comes from mpEvalPred (which now
+   credits exact-score picks for a matching outcome). Points granularity:
+     • exact scoreline hit ............ 3 pts
+     • any other correct slot ......... 1 pt   (incl. outcome-only exact)
+     • wrong .......................... 0 pts                                */
+function mpScorePred(p, m) {
+  const correct = mpEvalPred(p, m);
+  if (!correct) return { correct: false, points: 0 };
+  const type = p.type || 'result';
+  if (type === 'exact' && !p.outcome) {
+    const hs = m.homeScore ?? 0, as = m.awayScore ?? 0;
+    const exactHit = p.homeGoals === hs && p.awayGoals === as;
+    return { correct: true, points: exactHit ? 3 : 1 };
+  }
+  return { correct: true, points: 1 };
 }
 
 /* ── MULTI-PREDICTION MODAL STATE ── */
@@ -3357,10 +3390,10 @@ function getMultiPredStats(uid) {
       totalSlots++;
       const t = p.type || 'result';
       marketCounts[t] = (marketCounts[t] || 0) + 1;
-      const correct = mpEvalPred(p, m);
+      const { correct, points: slotPts } = mpScorePred(p, m);
       if (correct) {
         correctSlots++;
-        points += (t === 'exact') ? 3 : 1;
+        points += slotPts;
       } else {
         wrongSlots++;
       }
