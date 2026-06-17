@@ -82,9 +82,18 @@ function save() {
 // ==========================================
 // STATISTICS ENGINE
 // ==========================================
+// Season membership test. A match belongs to a season either via its legacy
+// single `seasonId` (backward compatible) or via the multi-season `seasonIds`
+// array used by globally-distributed / multi-assigned matches.
+function matchInSeason(m, seasonId) {
+  if (!seasonId) return true;
+  if (m.seasonId === seasonId) return true;
+  return Array.isArray(m.seasonIds) && m.seasonIds.indexOf(seasonId) !== -1;
+}
+
 function getUserStats(userId, seasonId) {
   let matches = db.matches;
-  if (seasonId) matches = matches.filter(m => m.seasonId === seasonId);
+  if (seasonId) matches = matches.filter(m => matchInSeason(m, seasonId));
   const finished = matches.filter(m => m.status === 'finished');
 
   let outWins=0, outLosses=0, exactWins=0, exactLosses=0, points=0, streak=[], maxWinStreak=0, maxLossStreak=0;
@@ -398,7 +407,7 @@ function renderMatches() {
   let matches = [...db.matches].sort((a,b)=>new Date(b.date)-new Date(a.date));
   if (search) matches = matches.filter(m=>m.homeTeam.toLowerCase().includes(search)||m.awayTeam.toLowerCase().includes(search));
   if (statusF) matches = matches.filter(m=>m.status===statusF);
-  if (seasonF) matches = matches.filter(m=>m.seasonId===seasonF);
+  if (seasonF) matches = matches.filter(m=>matchInSeason(m, seasonF));
 
   const grid = document.getElementById('matchesGrid');
   if (!grid) return;
@@ -587,7 +596,7 @@ function renderPredictionTable() {
   let matches = [...db.matches].sort((a,b)=>new Date(b.date)-new Date(a.date));
   if (search) matches = matches.filter(m=>m.homeTeam.toLowerCase().includes(search)||m.awayTeam.toLowerCase().includes(search));
   if (statusF) matches = matches.filter(m=>m.status===statusF);
-  if (seasonF) matches = matches.filter(m=>m.seasonId===seasonF);
+  if (seasonF) matches = matches.filter(m=>matchInSeason(m, seasonF));
 
   const wrap = document.getElementById('predTableWrap');
   if (!wrap) return;
@@ -1325,7 +1334,7 @@ function renderSeasonManagement() {
     <thead><tr><th>Season Name</th><th>Matches</th><th>Active</th><th>Actions</th></tr></thead>
     <tbody>
       ${db.seasons.map(s=>{
-        const cnt = db.matches.filter(m=>m.seasonId===s.id).length;
+        const cnt = db.matches.filter(m=>matchInSeason(m, s.id)).length;
         return `<tr>
           <td><strong>${escHtml(s.name)}</strong></td>
           <td>${cnt}</td>
