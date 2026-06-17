@@ -79,6 +79,7 @@
     if (typeof db === 'undefined') return;
     if (!db.predictions)      db.predictions = {};
     if (!db.seasonPredictions) db.seasonPredictions = {};
+    if (!db.seasonBets)        db.seasonBets = {};
     EXPERT_SEASONS.forEach(function (s) {
       if (!db.seasonPredictions[s]) db.seasonPredictions[s] = {};
     });
@@ -121,6 +122,32 @@
     out[USER_SEASON] = db.predictions;
     EXPERT_SEASONS.forEach(function (s) { out[s] = db.seasonPredictions[s]; });
     return out;
+  }
+
+  // ----------------------------------------------------------
+  // BETS DATA LAYER  →  bets[season][matchId][userId]
+  //   Additive accessor so bets are independent per season even
+  //   when a match is shared. The "Users" season aliases the
+  //   legacy db.bets store (full backward compatibility); other
+  //   seasons live in db.seasonBets[season]. The existing global
+  //   bet-placement flow is left untouched.
+  // ----------------------------------------------------------
+  function betsRoot(season) {
+    ensureStore();
+    if (season === USER_SEASON) return (db.bets || (db.bets = {}));
+    if (!db.seasonBets) db.seasonBets = {};
+    return db.seasonBets[season] || (db.seasonBets[season] = {});
+  }
+  function getBets(season, matchId, userId) {
+    var raw = (betsRoot(season)[matchId] || {})[userId];
+    return Array.isArray(raw) ? raw : (raw ? [raw] : []);
+  }
+  function setBets(season, matchId, userId, arr) {
+    var root = betsRoot(season);
+    if (!root[matchId]) root[matchId] = {};
+    if (!arr || !arr.length) delete root[matchId][userId];
+    else root[matchId][userId] = arr;
+    if (typeof save === 'function') save();
   }
 
   // ----------------------------------------------------------
@@ -319,6 +346,66 @@
     if (!m) return [];
     if (Array.isArray(m.seasonIds) && m.seasonIds.length) return m.seasonIds.slice();
     return m.seasonId ? [m.seasonId] : [];
+  }
+  function allSeasonIds() { return (db.seasons || []).map(function (s) { return s.id; }); }
+
+  // —— GLOBAL MATCH DISTRIBUTION + seasonMatches[seasonId] = [matchIds] index ——
+  //   matches[matchId] stays the single shared record in db.matches, so result /
+  //   status / kickoff / odds edits propagate to every season automatically.
+  function ensureSeasonMatchesIndex() {
+    if (typeof db === 'undefined') return;
+    if (!db.seasonMatches) db.seasonMatches = {};
+    rebuildSeasonMatches();
+  }
+  // Rebuild the membership index from each match's seasons (idempotent).
+  function rebuildSeasonMatches() {
+    var idx = {};
+    (db.seasons || []).forEach(function (s) { idx[s.id] = []; });
+    (db.matches || []).forEach(function (m) {
+      getMatchSeasons(m).forEach(function (sid) {
+        if (!idx[sid]) idx[sid] = [];
+        if (idx[sid].indexOf(m.id) === -1) idx[sid].push(m.id);
+      });
+    });
+    db.seasonMatches = idx;
+  }
+  function getSeasonMatchIds(seasonId) {
+    ensureSeasonMatchesIndex();
+    return (db.seasonMatches[seasonId] || []).slice();
+  }
+  function isGlobalMatch(matchId) {
+    var m = getMatch(matchId);
+    return !!(m && m.global);
+  }
+  // Assign a match to a set of seasons (replaces membership) + refresh index.
+  function setMatchSeasons(matchId, seasonIds) {
+    var m = getMatch(matchId);
+    if (!m) return;
+    var ids = (seasonIds || []).slice();
+    if (m.seasonId && ids.indexOf(m.seasonId) === -1) ids.unshift(m.seasonId);
+    m.seasonIds = ids;
+    rebuildSeasonMatches();
+  }
+  // Mark a match global → member of every current season, and flagged so future
+  // custom seasons pick it up automatically (see the addSeason wrap).
+  function makeMatchGlobal(matchId) {
+    var m = getMatch(matchId);
+    if (!m) return;
+    m.global = true;
+    m.seasonIds = allSeasonIds();
+    rebuildSeasonMatches();
+  }
+  // When a new season is created, every global match joins it automatically.
+  function attachGlobalMatchesToSeason(seasonId) {
+    var changed = false;
+    (db.matches || []).forEach(function (m) {
+      if (m.global) {
+        var ids = getMatchSeasons(m);
+        if (ids.indexOf(seasonId) === -1) { ids.push(seasonId); m.seasonIds = ids; changed = true; }
+      }
+    });
+    rebuildSeasonMatches();
+    if (changed && typeof save === 'function') save();
   }
   // Seasons the current user is allowed to assign a match to.
   function assignableSeasons() {
@@ -724,6 +811,9 @@
     var editId = (document.getElementById('editMatchId') || {}).value || '';
     var m = editId ? getMatch(editId) : null;
     var current = m ? getMatchSeasons(m) : [];
+    // Sync the "all seasons" checkbox with the match being edited.
+    var allBox = document.getElementById('matchAllSeasons');
+    if (allBox) allBox.checked = !!(m && m.global);
     var seasons = assignableSeasons();
     if (!seasons.length) { box.innerHTML = '<span class="se-empty">No assignable seasons.</span>'; return; }
     box.innerHTML = seasons.map(function (s) {
@@ -731,6 +821,18 @@
       return '<label class="se-check"><input type="checkbox" value="' + s.id + '" ' + checked + '> ' + esc(s.name) +
              (s.expert ? ' <span class="se-tag se-tag-expert">Expert</span>' : '') + '</label>';
     }).join('');
+    onToggleAllSeasons();   // reflect enabled/disabled state of the checklist
+  }
+
+  // When "Add to all seasons" is ticked, the manual season checklist is redundant
+  // — disable it so the intent is unambiguous.
+  function onToggleAllSeasons() {
+    var allBox = document.getElementById('matchAllSeasons');
+    var wrap = document.getElementById('matchSeasonsMultiWrap');
+    if (!wrap) return;
+    var on = !!(allBox && allBox.checked);
+    wrap.style.opacity = on ? '0.45' : '';
+    wrap.style.pointerEvents = on ? 'none' : '';
   }
 
   function readCheckedSeasons() {
@@ -817,8 +919,10 @@
         var r = _addSeason.apply(this, arguments);
         // Stamp the newly-created season with its VIP owner (admins leave it unowned).
         var added = (db.seasons || []).filter(function (s) { return before.indexOf(s.id) === -1; })[0];
-        if (added && !isAdmin() && role() === 'vip') {
-          added.ownerId = currentUid();
+        if (added) {
+          if (!isAdmin() && role() === 'vip') added.ownerId = currentUid();
+          // Global matches automatically join any newly created season.
+          attachGlobalMatchesToSeason(added.id);
           if (typeof save === 'function') save();
         }
         return r;
@@ -887,18 +991,24 @@
       window.saveMatch = function () {
         var editId = (document.getElementById('editMatchId') || {}).value || '';
         var picked = readCheckedSeasons();
+        var allBox = document.getElementById('matchAllSeasons');
+        var allSeasons = !!(allBox && allBox.checked && isAdmin());
         var before = (db.matches || []).map(function (m) { return m.id; });
         var r = _saveMatch.apply(this, arguments);
         var target = editId ? getMatch(editId)
           : (db.matches || []).filter(function (m) { return before.indexOf(m.id) === -1; })[0];
         if (target) {
-          if (picked) {
+          if (allSeasons) {
+            // Global distribution: shared across every season (now + future).
+            makeMatchGlobal(target.id);
+          } else if (picked) {
             var ids = picked.slice();
             if (target.seasonId && ids.indexOf(target.seasonId) === -1) ids.unshift(target.seasonId);
             target.seasonIds = ids;
           }
           // Stamp creator on brand-new matches so VIP owners retain edit rights.
           if (!editId && !target.createdBy && currentUid()) target.createdBy = currentUid();
+          rebuildSeasonMatches();
           if (typeof save === 'function') save();
         }
         return r;
@@ -933,6 +1043,8 @@
     getPredictions: getPredictions,
     getMatchPredictions: getMatchPredictions,
     setPredictions: setPredictions,
+    getBets: getBets,
+    setBets: setBets,
     // submission / lock
     isSubmitted: isSubmitted,
     submittedAt: submittedAt,
@@ -960,6 +1072,13 @@
     canManageMatch: canManageMatch,
     getMatchSeasons: getMatchSeasons,
     assignableSeasons: assignableSeasons,
+    // global match distribution + seasonMatches index
+    getSeasonMatchIds: getSeasonMatchIds,
+    isGlobalMatch: isGlobalMatch,
+    makeMatchGlobal: makeMatchGlobal,
+    setMatchSeasons: setMatchSeasons,
+    rebuildSeasonMatches: rebuildSeasonMatches,
+    onToggleAllSeasons: onToggleAllSeasons,
     openSeasonManager: openSeasonManager,
     renameSeason: renameSeason,
     removeSeason: removeSeason,
@@ -980,6 +1099,7 @@
   function init() {
     ensureStore();
     ensureDefaultSeasons();
+    ensureSeasonMatchesIndex();
     wrapGlobals();
     applyRoleFlags();
     refreshSeasonUI();
@@ -991,6 +1111,7 @@
   // so they're present before the first page render.
   ensureStore();
   ensureDefaultSeasons();
+  ensureSeasonMatchesIndex();
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

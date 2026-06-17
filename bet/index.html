@@ -461,6 +461,13 @@
           <select class="form-control" id="matchSeason"></select>
         </div>
       </div>
+      <!-- Global match distribution (admin only) -->
+      <div class="form-group admin-only" id="matchAllSeasonsWrap">
+        <label class="se-check se-allseasons">
+          <input type="checkbox" id="matchAllSeasons" onchange="SeasonAccess.onToggleAllSeasons()">
+          <span>Add this match to <strong>all seasons</strong> <span style="font-size:11px;color:var(--text-muted)">(Users, Ali, Farshad &amp; any future custom seasons)</span></span>
+        </label>
+      </div>
       <div class="form-group">
         <label class="form-label">Category / Tournament</label>
         <input type="text" class="form-control" id="matchCategory" placeholder="e.g. Premier League, Champions League">

@@ -156,3 +156,8 @@ body.se-can-data .nav-tab.data-only { display: inline-block !important; }
 }
 .se-check input { accent-color: var(--accent); cursor: pointer; }
 .se-check:hover { border-color: var(--accent); }
+.se-allseasons {
+  width: 100%; gap: 10px; padding: 10px 12px;
+  background: rgba(0,230,118,.06); border-color: rgba(0,230,118,.35);
+}
+.se-allseasons strong { color: var(--accent); }
