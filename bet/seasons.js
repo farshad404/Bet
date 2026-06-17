@@ -64,12 +64,14 @@
   function isExpert(season) { return EXPERT_SEASONS.indexOf(season) !== -1; }
   function getMatch(id)   { return (db.matches || []).filter(function (m) { return m.id === id; })[0] || null; }
 
-  // A match is "locked" (kick-off passed / finished) — borrow app.js logic.
+  // A match is "locked" (kick-off passed / finished) — uses corrected real-world
+  // time (Asia/Tehran via the Clock module) when available, else the device clock.
+  function realNow() { return (window.Clock && Clock.now) ? Clock.now() : Date.now(); }
   function matchStarted(matchId) {
     var m = getMatch(matchId);
     if (!m) return false;
     if (m.status === 'finished') return true;
-    return !!(m.date && Date.now() > new Date(m.date).getTime());
+    return !!(m.date && realNow() > new Date(m.date).getTime());
   }
 
   // ----------------------------------------------------------
@@ -869,6 +871,77 @@
   }
 
   // ==========================================================
+  // MATCH TIME UI  (countdown · live · finished · lock badge)
+  // ==========================================================
+  function phaseOf(m) {
+    if (window.Clock && Clock.matchPhase) return Clock.matchPhase(m);
+    // device-clock fallback
+    if (!m) return { phase: 'pre', ms: 0, text: '' };
+    if (m.status === 'finished') return { phase: 'finished', ms: 0, text: 'Finished' };
+    var ko = m.date ? new Date(m.date).getTime() : 0;
+    if (!ko) return { phase: 'pre', ms: 0, text: '' };
+    var diff = ko - Date.now();
+    return diff <= 0 ? { phase: 'live', ms: diff, text: 'LIVE' } : { phase: 'pre', ms: diff, text: '' };
+  }
+
+  function timeBlockHtml(m) {
+    var p = phaseOf(m);
+    var koTehran = (window.Clock && Clock.tehran && m.date) ? Clock.tehran(m.date) : '';
+    if (p.phase === 'finished') {
+      return '<div class="se-mt-bar"><span class="se-mt se-mt-finished">✓ Finished</span></div>';
+    }
+    if (p.phase === 'live') {
+      return '<div class="se-mt-bar" data-se-kickoff="' + esc(m.date || '') + '">' +
+               '<span class="se-mt se-mt-live"><span class="se-live-dot"></span>LIVE</span>' +
+               '<span class="se-mt-lock">🔒 Locked</span>' +
+             '</div>';
+    }
+    // pre-match countdown
+    return '<div class="se-mt-bar" data-se-kickoff="' + esc(m.date || '') + '">' +
+             '<span class="se-mt se-mt-pre">⏱ <span class="se-cd">' + esc(p.text || '—') + '</span></span>' +
+             (koTehran ? '<span class="se-mt-time">KO ' + esc(koTehran) + '</span>' : '') +
+           '</div>';
+  }
+
+  // Insert the time bar just before the match body (stable anchor in every card).
+  function injectMatchTimeUI(html, m) {
+    if (!m || typeof html !== 'string') return html;
+    var block = timeBlockHtml(m);
+    var anchor = '<div class="match-body">';
+    var i = html.indexOf(anchor);
+    if (i === -1) return html + block;
+    return html.slice(0, i) + block + html.slice(i);
+  }
+
+  // One shared 1s ticker keeps every visible countdown live and flips cards to
+  // LIVE/locked the instant real-world kickoff is reached.
+  var _tickerStarted = false;
+  function startCountdownTicker() {
+    if (_tickerStarted) return;
+    _tickerStarted = true;
+    setInterval(function () {
+      var bars = document.querySelectorAll('.se-mt-bar[data-se-kickoff]');
+      if (!bars.length) return;
+      var nowMs = realNow();
+      bars.forEach(function (bar) {
+        var ko = new Date(bar.getAttribute('data-se-kickoff')).getTime();
+        if (!ko) return;
+        var diff = ko - nowMs;
+        var cd = bar.querySelector('.se-cd');
+        if (diff <= 0) {
+          // Reached kickoff → show LIVE + lock if not already.
+          if (!bar.querySelector('.se-mt-live')) {
+            bar.innerHTML = '<span class="se-mt se-mt-live"><span class="se-live-dot"></span>LIVE</span>' +
+                            '<span class="se-mt-lock">🔒 Locked</span>';
+          }
+        } else if (cd && window.Clock && Clock.countdownText) {
+          cd.textContent = Clock.countdownText(diff);
+        }
+      });
+    }, 1000);
+  }
+
+  // ==========================================================
   // WRAPPING EXISTING GLOBALS  (no rewrites — guard + delegate)
   // ==========================================================
   function wrapGlobals() {
@@ -1051,6 +1124,152 @@
       };
       window.saveMatch.__seWrapped = true;
     }
+
+    // 9) BUG 2 — auto-unlock expert predictions when a user completes their
+    //    required Users-season predictions for a match. Toasts the unlock.
+    if (typeof window.saveMultiPredictions === 'function' && !window.saveMultiPredictions.__seUnlockWrapped) {
+      var _smp2 = window.saveMultiPredictions;
+      window.saveMultiPredictions = function () {
+        var uid = currentUid();
+        var mid = (typeof _mpMatchId !== 'undefined') ? _mpMatchId : null;
+        var wasUnlocked = (uid && mid) ? isExpertUnlocked(mid) : true;
+        var r = _smp2.apply(this, arguments);
+        if (!isAdmin() && uid && mid && !wasUnlocked && isExpertUnlocked(mid)) {
+          if (typeof toast === 'function') toast('Expert predictions unlocked.', 'success');
+          renderExpertPanel();   // instant blur removal + reveal animation
+        }
+        return r;
+      };
+      window.saveMultiPredictions.__seUnlockWrapped = true;
+    }
+
+    // 10) BUG 1 — bet ownership. Regular users may only place / edit / delete
+    //     bets for THEIR OWN account. We scope the multi-bet flow to the
+    //     current user so other users' bets and wallets are never touched.
+    if (typeof window._doOpenBetModal === 'function' && !window._doOpenBetModal.__seWrapped) {
+      var _openBet = window._doOpenBetModal;
+      window._doOpenBetModal = function () {
+        if (isAdmin()) return _openBet.apply(this, arguments);
+        return runOwnUsersOnly(_openBet, this, arguments, false);
+      };
+      window._doOpenBetModal.__seWrapped = true;
+    }
+    if (typeof window._renderMbBody === 'function' && !window._renderMbBody.__seWrapped) {
+      var _rmb = window._renderMbBody;
+      window._renderMbBody = function () {
+        if (isAdmin()) return _rmb.apply(this, arguments);
+        return runOwnUsersOnly(_rmb, this, arguments, false);
+      };
+      window._renderMbBody.__seWrapped = true;
+    }
+    if (typeof window.confirmAllBets === 'function' && !window.confirmAllBets.__seWrapped) {
+      var _confirmBets = window.confirmAllBets;
+      window.confirmAllBets = function () {
+        if (isAdmin()) return _confirmBets.apply(this, arguments);
+        var uid = currentUid();
+        if (!uid) {
+          console.warn('[BetOwnership] Unauthorized — no player profile for current account.');
+          if (typeof toast === 'function') toast('Unauthorized action', 'error');
+          return;
+        }
+        // Flag (and log) any attempt to stake on another user's behalf.
+        if (typeof _mbState === 'object' && _mbState) {
+          var foreign = Object.keys(_mbState).some(function (k) {
+            return k !== uid && (_mbState[k] || []).some(function (sl) { return sl && sl.selection && parseFloat(sl.stake) > 0; });
+          });
+          if (foreign) {
+            console.warn('[BetOwnership] Unauthorized — attempt to place bets for another user blocked. actor=' + uid);
+            if (typeof toast === 'function') toast('Unauthorized action — you can only bet for yourself.', 'error');
+          }
+        }
+        var r = runOwnUsersOnly(_confirmBets, this, arguments, false);
+        // The wrapped save rendered with the narrowed roster; repaint in full.
+        if (typeof renderPage === 'function' && typeof getCurrentPage === 'function') renderPage(getCurrentPage());
+        return r;
+      };
+      window.confirmAllBets.__seWrapped = true;
+    }
+
+    // 11) MATCH START PROTECTION — route the bet/prediction lock checks through
+    //     real-world time, and let admins override locks.
+    if (typeof window.mbIsMatchLocked === 'function' && !window.mbIsMatchLocked.__seWrapped) {
+      var _mbLock = window.mbIsMatchLocked;
+      window.mbIsMatchLocked = function (matchOrId) {
+        if (isAdmin()) return false;                     // admin override
+        var m = (typeof matchOrId === 'object') ? matchOrId : getMatch(matchOrId);
+        if (!m) return _mbLock.apply(this, arguments);
+        if (m.status === 'finished') return true;
+        return !!(m.date && realNow() > new Date(m.date).getTime());
+      };
+      window.mbIsMatchLocked.__seWrapped = true;
+    }
+    if (typeof window.mpIsMatchLocked === 'function' && !window.mpIsMatchLocked.__seWrapped) {
+      var _mpLock = window.mpIsMatchLocked;
+      window.mpIsMatchLocked = function (matchOrId) {
+        if (isAdmin()) return false;                     // admin override
+        var m = (typeof matchOrId === 'object') ? matchOrId : getMatch(matchOrId);
+        if (!m) return _mpLock.apply(this, arguments);
+        if (m.status === 'finished') return true;
+        return !!(m.date && realNow() > new Date(m.date).getTime());
+      };
+      window.mpIsMatchLocked.__seWrapped = true;
+    }
+    // Non-admins cannot bypass a kicked-off match via the "allow anyway" prompt.
+    if (typeof window.openBetModal === 'function' && !window.openBetModal.__seWrapped) {
+      var _openBetModal = window.openBetModal;
+      window.openBetModal = function (matchId) {
+        if (!isAdmin() && matchStarted(matchId)) {
+          if (typeof toast === 'function') toast('🔒 Match has started — betting is locked.', 'warn');
+          return;
+        }
+        return _openBetModal.apply(this, arguments);
+      };
+      window.openBetModal.__seWrapped = true;
+    }
+
+    // 12) WALLET PROTECTION — only admins may reset wallets.
+    if (typeof window.confirmResetWallets === 'function' && !window.confirmResetWallets.__seWrapped) {
+      var _resetW = window.confirmResetWallets;
+      window.confirmResetWallets = function () {
+        if (!isAdmin()) {
+          console.warn('[WalletGuard] Unauthorized wallet reset blocked.');
+          if (typeof toast === 'function') toast('Unauthorized action', 'error');
+          return;
+        }
+        return _resetW.apply(this, arguments);
+      };
+      window.confirmResetWallets.__seWrapped = true;
+    }
+
+    // 13) MATCH CARD time UI — countdown / live / finished / lock badges.
+    if (typeof window.renderMatchCard === 'function' && !window.renderMatchCard.__seWrapped) {
+      var _renderCard = window.renderMatchCard;
+      window.renderMatchCard = function (m) {
+        var html = _renderCard.apply(this, arguments);
+        try { html = injectMatchTimeUI(html, m); } catch (e) { /* never break a card */ }
+        return html;
+      };
+      window.renderMatchCard.__seWrapped = true;
+    }
+  }
+
+  // Run a function with db.users temporarily narrowed to the current user, so
+  // the existing multi-user bet flow can only ever affect the actor's own data.
+  function runOwnUsersOnly(fn, thisArg, args, rerender) {
+    var uid = currentUid();
+    var all = db.users;
+    var me = (all || []).filter(function (u) { return u.id === uid; });
+    if (!me.length) {
+      console.warn('[BetOwnership] Unauthorized — current account has no player profile.');
+      if (typeof toast === 'function') toast('Unauthorized action', 'error');
+      return;
+    }
+    db.users = me;
+    try { return fn.apply(thisArg, args); }
+    finally {
+      db.users = all;
+      if (rerender && typeof renderPage === 'function' && typeof getCurrentPage === 'function') renderPage(getCurrentPage());
+    }
   }
 
   // Apply role-driven body attributes for CSS gating (extends auth.js's data-role).
@@ -1139,6 +1358,13 @@
     wrapGlobals();
     applyRoleFlags();
     refreshSeasonUI();
+    startCountdownTicker();
+    // Once the real-world clock resolves, repaint so locks/countdowns reflect it.
+    if (window.Clock && Clock.sync) {
+      Clock.sync().then(function () {
+        if (typeof renderPage === 'function' && typeof getCurrentPage === 'function') renderPage(getCurrentPage());
+      });
+    }
     // If we land on the predictions page already, paint the panel.
     if (typeof getCurrentPage === 'function' && getCurrentPage() === 'predictions') renderExpertPanel();
   }
