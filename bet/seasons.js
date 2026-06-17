@@ -172,17 +172,23 @@
   // ----------------------------------------------------------
   // PERMISSIONS
   // ----------------------------------------------------------
-  // Who may create predictions in a given season?
+  // Who may create predictions in a given season? (`season` = prediction key)
   function canCreate(season) {
-    if (isExpert(season)) return isAdmin();   // Ali / Farshad → admin only
-    return loggedIn();                        // Users season → everyone signed in
+    if (season === USER_SEASON) return loggedIn();    // Users → everyone signed in
+    if (isExpert(season)) return isAdmin();           // Ali / Farshad → admin only
+    return canManageSeasonPredictions(season);        // custom → admin or owning VIP
   }
   // Who may edit / delete a specific (season, match, user) prediction set?
   function canEdit(season, matchId, userId) {
     if (isAdmin()) return true;                       // admins manage everything
+    if (season === USER_SEASON) {
+      if (userId !== currentUid()) return false;      // only your own
+      return !isLocked(season, matchId, userId);      // and only before submission/kick-off
+    }
     if (isExpert(season)) return false;               // experts are admin-only
-    if (userId !== currentUid()) return false;        // only your own
-    return !isLocked(season, matchId, userId);        // and only before submission/kick-off
+    // Custom season: the owning VIP manages everything inside it.
+    if (canManageSeasonPredictions(season)) return !isLocked(season, matchId, userId);
+    return false;
   }
   function canDelete(season, matchId, userId) { return canEdit(season, matchId, userId); }
 
@@ -214,6 +220,109 @@
   function userPredCount(matchId) {
     var uid = currentUid();
     return uid ? getPredictions(USER_SEASON, matchId, uid).length : 0;
+  }
+
+  // ==========================================================
+  // SEASON ENTITIES  (default + custom, with ownership)
+  // ----------------------------------------------------------
+  //   The three prediction-track seasons are also seeded as real,
+  //   protected season records in db.seasons so they appear in the
+  //   season manager and match-assignment UI. Existing match-
+  //   collection seasons are left untouched (backward compatible).
+  // ==========================================================
+  var DEFAULT_SEASONS = [
+    { id: 'season-users',   name: 'Users',   predKey: 'Users',   isDefault: true },
+    { id: 'season-ali',     name: 'Ali',     predKey: 'Ali',     isDefault: true, expert: true },
+    { id: 'season-farshad', name: 'Farshad', predKey: 'Farshad', isDefault: true, expert: true }
+  ];
+
+  function ensureDefaultSeasons() {
+    if (typeof db === 'undefined') return;
+    if (!db.seasons) db.seasons = [];
+    var changed = false;
+    DEFAULT_SEASONS.forEach(function (def) {
+      var existing = db.seasons.filter(function (s) {
+        return s.id === def.id || (s.name || '').toLowerCase() === def.name.toLowerCase();
+      })[0];
+      if (!existing) {
+        db.seasons.push({ id: def.id, name: def.name, predKey: def.predKey, isDefault: true, expert: !!def.expert });
+        changed = true;
+      } else {
+        // Promote a matching legacy season to a protected default.
+        if (!existing.isDefault) { existing.isDefault = true; changed = true; }
+        if (def.expert && !existing.expert) { existing.expert = true; changed = true; }
+        if (!existing.predKey) { existing.predKey = def.predKey; changed = true; }
+      }
+    });
+    if (changed && typeof save === 'function') save();
+  }
+
+  function getSeason(seasonId) {
+    return (db.seasons || []).filter(function (s) { return s.id === seasonId; })[0] || null;
+  }
+  function isDefaultSeason(seasonId) {
+    var s = getSeason(seasonId);
+    return !!(s && s.isDefault);
+  }
+  function seasonOwner(seasonId) {
+    var s = getSeason(seasonId);
+    return s ? (s.ownerId || null) : null;
+  }
+  // Prediction-store key for a season record (defaults use their name key).
+  function predKeyOf(seasonId) {
+    var s = getSeason(seasonId);
+    if (s && s.predKey) return s.predKey;
+    return seasonId;
+  }
+
+  // —— SEASON-LEVEL PERMISSIONS ——
+  function canCreateSeason() { return isAdmin() || role() === 'vip'; }
+  // Admins manage every season; a VIP manages only the seasons they created.
+  function canManageSeason(seasonId) {
+    if (isAdmin()) return true;
+    if (role() === 'vip') {
+      if (isDefaultSeason(seasonId)) return false;     // defaults are admin territory
+      return seasonOwner(seasonId) === currentUid();    // only their own
+    }
+    return false;
+  }
+  function canEditSeason(seasonId) { return canManageSeason(seasonId); }
+  // Default seasons are protected — they cannot be deleted accidentally.
+  function canDeleteSeason(seasonId) {
+    if (isDefaultSeason(seasonId)) return false;
+    return canManageSeason(seasonId);
+  }
+  // Who may add matches to a given season?
+  function canAddMatchToSeason(seasonId) {
+    if (isAdmin()) return true;
+    if (role() === 'vip') {
+      if (seasonId === 'season-users') return true;     // VIPs may feed the Users track
+      return canManageSeason(seasonId);
+    }
+    return false;
+  }
+  // Manage predictions inside a season (beyond the Users/expert tracks).
+  function canManageSeasonPredictions(seasonId) { return canManageSeason(seasonId); }
+
+  // May the current user edit / set results / odds / delete this match?
+  // Admins always; VIPs for matches they created or that belong to a season
+  // they own. Regular users never.
+  function canManageMatch(m) {
+    if (isAdmin()) return true;
+    if (role() !== 'vip' || !m) return false;
+    if (m.createdBy && m.createdBy === currentUid()) return true;
+    return getMatchSeasons(m).some(function (sid) { return seasonOwner(sid) === currentUid(); });
+  }
+
+  // —— MULTI-SEASON MATCH ASSIGNMENT ——
+  function getMatchSeasons(m) {
+    if (!m) return [];
+    if (Array.isArray(m.seasonIds) && m.seasonIds.length) return m.seasonIds.slice();
+    return m.seasonId ? [m.seasonId] : [];
+  }
+  // Seasons the current user is allowed to assign a match to.
+  function assignableSeasons() {
+    return (db.seasons || []).filter(function (s) { return canAddMatchToSeason(s.id); });
   }
 
   // ==========================================================
@@ -299,7 +408,7 @@
     var experts = EXPERT_SEASONS.map(function (s) { return expertCardHtml(s, m.id, m, unlocked); }).join('');
 
     var lockedNote = (!unlocked && !isAdmin())
-      ? '<div class="se-unlock-msg">Complete your predictions to unlock expert predictions.</div>'
+      ? '<div class="se-unlock-msg">Submit your prediction to unlock expert insights.</div>'
       : '';
 
     return '<div class="se-match' + (unlocked ? ' se-match-unlocked' : '') + '">' +
@@ -488,6 +597,151 @@
   }
 
   // ==========================================================
+  // SEASON MANAGER  (admin: all seasons · VIP: their own)
+  //   Lives outside the admin-only Data section so VIPs can
+  //   manage the seasons they create.
+  // ==========================================================
+  function ensureSeasonManagerModal() {
+    if (document.getElementById('seasonManagerModal')) return;
+    var div = document.createElement('div');
+    div.className = 'modal-overlay';
+    div.id = 'seasonManagerModal';
+    div.innerHTML =
+      '<div class="modal" style="max-width:560px">' +
+        '<div class="modal-header">' +
+          '<div class="modal-title">MANAGE SEASONS</div>' +
+          '<button class="modal-close" onclick="closeModal(\'seasonManagerModal\')">✕</button>' +
+        '</div>' +
+        '<div class="modal-body" id="seasonManagerBody"></div>' +
+        '<div class="modal-footer">' +
+          '<button class="btn btn-secondary" onclick="closeModal(\'seasonManagerModal\')">Close</button>' +
+          '<button class="btn btn-primary creator-only" onclick="closeModal(\'seasonManagerModal\');openModal(\'addSeasonModal\')">+ New Season</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(div);
+  }
+
+  function renderSeasonManager() {
+    var body = document.getElementById('seasonManagerBody');
+    if (!body) return;
+    var rows = (db.seasons || []).map(function (s) {
+      var cnt = (db.matches || []).filter(function (m) { return getMatchSeasons(m).indexOf(s.id) !== -1; }).length;
+      var tags = (s.isDefault ? '<span class="se-tag se-tag-default">Default</span>' : '') +
+                 (s.expert ? '<span class="se-tag se-tag-expert">Expert</span>' : '') +
+                 (s.ownerId ? '<span class="se-tag">VIP-owned</span>' : '');
+      var canEd = canEditSeason(s.id);
+      var canDel = canDeleteSeason(s.id);
+      var actions =
+        (canEd ? '<button class="btn btn-sm btn-secondary" onclick="SeasonAccess.renameSeason(\'' + s.id + '\')">Rename</button>' : '') +
+        (canDel ? '<button class="btn btn-sm btn-danger" onclick="SeasonAccess.removeSeason(\'' + s.id + '\')">Delete</button>'
+                : '<span class="se-protected" title="' + (isDefaultSeason(s.id) ? 'Protected default season' : 'Not your season') + '">🔒</span>');
+      return '<tr>' +
+          '<td><strong>' + esc(s.name) + '</strong> ' + tags + '</td>' +
+          '<td>' + cnt + '</td>' +
+          '<td><div class="flex gap-8">' + (actions || '<span class="se-empty">—</span>') + '</div></td>' +
+        '</tr>';
+    }).join('');
+    body.innerHTML =
+      '<div class="se-ed-hint">' +
+        (isAdmin() ? 'Admin — manage every season. Default seasons (Users, Ali, Farshad) are protected.'
+                   : 'You can manage the seasons you create. Default & others are read-only.') +
+      '</div>' +
+      '<div class="table-wrap"><table>' +
+        '<thead><tr><th>Season</th><th>Matches</th><th>Actions</th></tr></thead>' +
+        '<tbody>' + rows + '</tbody>' +
+      '</table></div>';
+  }
+
+  function openSeasonManager() {
+    if (!isAdmin() && role() !== 'vip') {
+      if (typeof toast === 'function') toast('Only Admins and VIPs can manage seasons.', 'warn');
+      return;
+    }
+    ensureDefaultSeasons();
+    ensureSeasonManagerModal();
+    renderSeasonManager();
+    if (typeof openModal === 'function') openModal('seasonManagerModal');
+  }
+
+  function renameSeason(seasonId) {
+    if (!canEditSeason(seasonId)) { if (typeof toast === 'function') toast('You cannot edit this season.', 'warn'); return; }
+    var s = getSeason(seasonId);
+    if (!s) return;
+    var name = window.prompt('Rename season', s.name);
+    if (name == null) return;
+    name = String(name).trim();
+    if (!name) { if (typeof toast === 'function') toast('Season name cannot be empty.', 'warn'); return; }
+    s.name = name;
+    if (typeof save === 'function') save();
+    if (typeof toast === 'function') toast('Season renamed ✓', 'success');
+    refreshSeasonUI();
+    renderSeasonManager();
+  }
+
+  function removeSeason(seasonId) {
+    if (!canDeleteSeason(seasonId)) {
+      if (typeof toast === 'function') {
+        toast(isDefaultSeason(seasonId) ? 'Default seasons are protected and cannot be deleted.'
+                                        : 'You can only delete seasons you created.', 'warn');
+      }
+      return;
+    }
+    // Delegate to the app's own deleteSeason (handles confirm + current-season fixup),
+    // then refresh our manager view.
+    if (typeof window.deleteSeason === 'function') {
+      window.deleteSeason(seasonId);
+      setTimeout(function () { if (document.getElementById('seasonManagerModal')) renderSeasonManager(); }, 0);
+    }
+  }
+
+  function refreshSeasonUI() {
+    if (typeof populateSeasonSelects === 'function') populateSeasonSelects();
+    if (typeof renderSeasonBadges === 'function') renderSeasonBadges();
+  }
+
+  // ==========================================================
+  // MULTI-SEASON MATCH ASSIGNMENT  (inject into the match modal)
+  // ==========================================================
+  function ensureMatchSeasonChecklist() {
+    if (document.getElementById('matchSeasonsMultiWrap')) return;
+    var single = document.getElementById('matchSeason');
+    if (!single) return;
+    var grp = single.closest ? single.closest('.form-group') : single.parentNode;
+    if (!grp || !grp.parentNode) return;
+    var wrap = document.createElement('div');
+    wrap.className = 'form-group';
+    wrap.id = 'matchSeasonsMultiWrap';
+    wrap.innerHTML =
+      '<label class="form-label">Also assign to seasons <span style="font-size:11px;color:var(--text-muted);font-weight:400">(one or more)</span></label>' +
+      '<div class="se-season-checks" id="matchSeasonsMulti"></div>';
+    grp.parentNode.insertBefore(wrap, grp.nextSibling);
+  }
+
+  function buildMatchSeasonChecklist() {
+    ensureMatchSeasonChecklist();
+    var box = document.getElementById('matchSeasonsMulti');
+    if (!box) return;
+    var editId = (document.getElementById('editMatchId') || {}).value || '';
+    var m = editId ? getMatch(editId) : null;
+    var current = m ? getMatchSeasons(m) : [];
+    var seasons = assignableSeasons();
+    if (!seasons.length) { box.innerHTML = '<span class="se-empty">No assignable seasons.</span>'; return; }
+    box.innerHTML = seasons.map(function (s) {
+      var checked = current.indexOf(s.id) !== -1 ? 'checked' : '';
+      return '<label class="se-check"><input type="checkbox" value="' + s.id + '" ' + checked + '> ' + esc(s.name) +
+             (s.expert ? ' <span class="se-tag se-tag-expert">Expert</span>' : '') + '</label>';
+    }).join('');
+  }
+
+  function readCheckedSeasons() {
+    var box = document.getElementById('matchSeasonsMulti');
+    if (!box) return null;
+    var ids = [];
+    box.querySelectorAll('input[type="checkbox"]:checked').forEach(function (cb) { ids.push(cb.value); });
+    return ids;
+  }
+
+  // ==========================================================
   // WRAPPING EXISTING GLOBALS  (no rewrites — guard + delegate)
   // ==========================================================
   function wrapGlobals() {
@@ -550,6 +804,107 @@
       };
       window.saveMultiPredictions.__seWrapped = true;
     }
+
+    // 5) Season CREATE — gate to admin/VIP and stamp ownership.
+    if (typeof window.addSeason === 'function' && !window.addSeason.__seWrapped) {
+      var _addSeason = window.addSeason;
+      window.addSeason = function () {
+        if (!canCreateSeason()) {
+          if (typeof toast === 'function') toast('Only Admins and VIPs can create seasons.', 'warn');
+          return;
+        }
+        var before = (db.seasons || []).map(function (s) { return s.id; });
+        var r = _addSeason.apply(this, arguments);
+        // Stamp the newly-created season with its VIP owner (admins leave it unowned).
+        var added = (db.seasons || []).filter(function (s) { return before.indexOf(s.id) === -1; })[0];
+        if (added && !isAdmin() && role() === 'vip') {
+          added.ownerId = currentUid();
+          if (typeof save === 'function') save();
+        }
+        return r;
+      };
+      window.addSeason.__seWrapped = true;
+    }
+
+    // 6) Season DELETE — protect defaults and enforce ownership.
+    if (typeof window.deleteSeason === 'function' && !window.deleteSeason.__seWrapped) {
+      var _delSeason = window.deleteSeason;
+      window.deleteSeason = function (id) {
+        if (!canDeleteSeason(id)) {
+          if (typeof toast === 'function') {
+            toast(isDefaultSeason(id) ? 'Default seasons (Users, Ali, Farshad) are protected and cannot be deleted.'
+                                      : 'You can only delete seasons you created.', 'warn');
+          }
+          return;
+        }
+        return _delSeason.apply(this, arguments);
+      };
+      window.deleteSeason.__seWrapped = true;
+    }
+
+    // 7) Match modal — build the multi-season checklist when it opens / on edit.
+    if (typeof window.openModal === 'function' && !window.openModal.__seWrapped) {
+      var _openModal = window.openModal;
+      window.openModal = function (id) {
+        var r = _openModal.apply(this, arguments);
+        if (id === 'addMatchModal') buildMatchSeasonChecklist();
+        if (id === 'addSeasonModal' && !canCreateSeason()) {
+          if (typeof closeModal === 'function') closeModal('addSeasonModal');
+          if (typeof toast === 'function') toast('Only Admins and VIPs can create seasons.', 'warn');
+        }
+        return r;
+      };
+      window.openModal.__seWrapped = true;
+    }
+    if (typeof window.editMatch === 'function' && !window.editMatch.__seWrapped) {
+      var _editMatch = window.editMatch;
+      window.editMatch = function (id) {
+        if (!canManageMatch(getMatch(id))) {
+          if (typeof toast === 'function') toast('You can only edit matches in your own seasons.', 'warn');
+          return;
+        }
+        var r = _editMatch.apply(this, arguments);
+        buildMatchSeasonChecklist();
+        return r;
+      };
+      window.editMatch.__seWrapped = true;
+    }
+    if (typeof window.deleteMatch === 'function' && !window.deleteMatch.__seWrapped) {
+      var _deleteMatch = window.deleteMatch;
+      window.deleteMatch = function (id) {
+        if (!canManageMatch(getMatch(id))) {
+          if (typeof toast === 'function') toast('You can only delete matches in your own seasons.', 'warn');
+          return;
+        }
+        return _deleteMatch.apply(this, arguments);
+      };
+      window.deleteMatch.__seWrapped = true;
+    }
+
+    // 8) Match SAVE — persist multi-season assignment (additive field seasonIds).
+    if (typeof window.saveMatch === 'function' && !window.saveMatch.__seWrapped) {
+      var _saveMatch = window.saveMatch;
+      window.saveMatch = function () {
+        var editId = (document.getElementById('editMatchId') || {}).value || '';
+        var picked = readCheckedSeasons();
+        var before = (db.matches || []).map(function (m) { return m.id; });
+        var r = _saveMatch.apply(this, arguments);
+        var target = editId ? getMatch(editId)
+          : (db.matches || []).filter(function (m) { return before.indexOf(m.id) === -1; })[0];
+        if (target) {
+          if (picked) {
+            var ids = picked.slice();
+            if (target.seasonId && ids.indexOf(target.seasonId) === -1) ids.unshift(target.seasonId);
+            target.seasonIds = ids;
+          }
+          // Stamp creator on brand-new matches so VIP owners retain edit rights.
+          if (!editId && !target.createdBy && currentUid()) target.createdBy = currentUid();
+          if (typeof save === 'function') save();
+        }
+        return r;
+      };
+      window.saveMatch.__seWrapped = true;
+    }
   }
 
   // Apply role-driven body attributes for CSS gating (extends auth.js's data-role).
@@ -591,6 +946,23 @@
     canCreateMatch: canCreateMatch,
     canCreateSeason: canCreateSeason,
     canViewData: canViewData,
+    // seasons (entities + ownership)
+    DEFAULT_SEASONS: DEFAULT_SEASONS.map(function (s) { return s.name; }),
+    ensureDefaultSeasons: ensureDefaultSeasons,
+    isDefaultSeason: isDefaultSeason,
+    seasonOwner: seasonOwner,
+    predKeyOf: predKeyOf,
+    canManageSeason: canManageSeason,
+    canEditSeason: canEditSeason,
+    canDeleteSeason: canDeleteSeason,
+    canAddMatchToSeason: canAddMatchToSeason,
+    canManageSeasonPredictions: canManageSeasonPredictions,
+    canManageMatch: canManageMatch,
+    getMatchSeasons: getMatchSeasons,
+    assignableSeasons: assignableSeasons,
+    openSeasonManager: openSeasonManager,
+    renameSeason: renameSeason,
+    removeSeason: removeSeason,
     // visibility
     isExpertUnlocked: isExpertUnlocked,
     // ui actions
@@ -607,11 +979,18 @@
   // ----------------------------------------------------------
   function init() {
     ensureStore();
+    ensureDefaultSeasons();
     wrapGlobals();
     applyRoleFlags();
+    refreshSeasonUI();
     // If we land on the predictions page already, paint the panel.
     if (typeof getCurrentPage === 'function' && getCurrentPage() === 'predictions') renderExpertPanel();
   }
+
+  // Seed protected default seasons immediately (db exists once app.js has run),
+  // so they're present before the first page render.
+  ensureStore();
+  ensureDefaultSeasons();
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

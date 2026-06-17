@@ -132,3 +132,27 @@ body.se-can-data .nav-tab.data-only { display: inline-block !important; }
 
 /* — admin expert editor helper — */
 .se-ed-hint { font-size: 12px; color: var(--text-muted); margin-bottom: 10px; }
+
+/* ==========================================================
+   SEASON MANAGER + MULTI-SEASON MATCH ASSIGNMENT
+   ========================================================== */
+.se-tag {
+  display: inline-block; vertical-align: middle; margin-left: 6px;
+  font-family: var(--font-condensed, inherit); font-size: 10px; font-weight: 700;
+  letter-spacing: .4px; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
+  background: var(--bg-elevated, rgba(255,255,255,.06)); color: var(--text-secondary);
+  border: 1px solid var(--border);
+}
+.se-tag-default { background: rgba(79,195,247,.14); color: var(--accent3, #4fc3f7); border-color: rgba(79,195,247,.4); }
+.se-tag-expert  { background: rgba(255,215,0,.14);  color: var(--gold);            border-color: rgba(255,215,0,.4); }
+.se-protected { font-size: 14px; opacity: .65; cursor: help; }
+
+.se-season-checks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.se-check {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 10px; border-radius: 8px; font-size: 13px; cursor: pointer;
+  background: var(--bg-elevated, rgba(255,255,255,.04)); border: 1px solid var(--border);
+  color: var(--text-primary);
+}
+.se-check input { accent-color: var(--accent); cursor: pointer; }
+.se-check:hover { border-color: var(--accent); }

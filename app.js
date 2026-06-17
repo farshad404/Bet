@@ -467,12 +467,12 @@ function renderMatchCard(m) {
         ${matchBets.length > 0 ? `<div class="pred-dist-item"><span class="pred-dist-label">BETS</span><span class="pred-dist-pct" style="color:var(--gold)">${matchBets.length}</span></div>` : ''}
       </div>
       <div class="flex gap-8">
-        ${(!window.Auth || Auth.isAdmin()) ? `<button class="btn-icon" title="Edit Match" onclick="editMatch('${m.id}')">✏️</button>` : ''}
-        ${(!window.Auth || Auth.isAdmin()) && m.status==='upcoming' ? `<button class="odds-edit-btn" onclick="openQuickOdds('${m.id}')">📊 Odds</button>` : ''}
+        ${(!window.Auth || Auth.isAdmin() || (window.SeasonAccess && SeasonAccess.canManageMatch(m))) ? `<button class="btn-icon" title="Edit Match" onclick="editMatch('${m.id}')">✏️</button>` : ''}
+        ${(!window.Auth || Auth.isAdmin() || (window.SeasonAccess && SeasonAccess.canManageMatch(m))) && m.status==='upcoming' ? `<button class="odds-edit-btn" onclick="openQuickOdds('${m.id}')">📊 Odds</button>` : ''}
         <button class="btn-icon" title="Predict (up to 3 per user)" onclick="openMultiPredModal('${m.id}')">📝</button>
         <button class="bet-match-btn" title="Place Bets" onclick="openBetModal('${m.id}')">💰 Bet</button>
-        ${(!window.Auth || Auth.isAdmin()) && m.status==='finished' && matchBets.length > 0 ? `<button class="odds-edit-btn" style="background:rgba(0,230,118,0.1);border-color:rgba(0,230,118,0.3);color:var(--accent)" onclick="openSettlementPanel('${m.id}')">⚡ Settle</button>` : ''}
-        ${(!window.Auth || Auth.isAdmin()) ? `<button class="btn-icon" title="Delete" onclick="deleteMatch('${m.id}')" style="color:var(--loss)">🗑️</button>` : ''}
+        ${(!window.Auth || Auth.isAdmin() || (window.SeasonAccess && SeasonAccess.canManageMatch(m))) && m.status==='finished' && matchBets.length > 0 ? `<button class="odds-edit-btn" style="background:rgba(0,230,118,0.1);border-color:rgba(0,230,118,0.3);color:var(--accent)" onclick="openSettlementPanel('${m.id}')">⚡ Settle</button>` : ''}
+        ${(!window.Auth || Auth.isAdmin() || (window.SeasonAccess && SeasonAccess.canManageMatch(m))) ? `<button class="btn-icon" title="Delete" onclick="deleteMatch('${m.id}')" style="color:var(--loss)">🗑️</button>` : ''}
       </div>
     </div>
   </div>`;
