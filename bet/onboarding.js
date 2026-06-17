@@ -47,7 +47,8 @@
     var card = document.getElementById('obPCard_' + id);
     if (card) {
       var img = card.querySelector('.ob-pcard-photo');
-      if (img && !img.src) { img.src = url; }
+      /* getAttribute returns '' for src="", img.src resolves to page URL */
+      if (img && !img.getAttribute('src')) { img.src = url; }
     }
     if (_state.player && _state.player.id === id) {
       var di = $('obDetailPhotoImg');
@@ -672,6 +673,9 @@
   function showPlayerDetail(p) {
     var detail = $('obPlayerDetail');
     if (!detail) return;
+
+    // Set accent on panel root so drop-shadow filter can inherit it
+    detail.style.setProperty('--player-accent', p.accentColor || '#00e676');
 
     // populate art area
     var art = $('obDetailArt');
