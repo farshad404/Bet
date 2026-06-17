@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>⚽ FootballIQ – Prediction Tracker</title>
+
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@300;400;500;600;700&family=Barlow+Condensed:wght@400;600;700&display=swap" rel="stylesheet"/>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+
+  <!-- Application Styles -->
+  <link rel="stylesheet" href="../style.css"/>
+</head>
+<body>
+
+<!-- ==========================================
+     NAVIGATION
+     ========================================== -->
+<nav class="nav" id="nav">
+  <div class="nav-logo"><span>⚽</span>FootballIQ</div>
+  <div class="nav-tabs" id="navTabs">
+    <button class="nav-tab active" onclick="showPage('dashboard')">Dashboard</button>
+    <button class="nav-tab" onclick="showPage('matches')">Matches</button>
+    <button class="nav-tab" onclick="showPage('predictions')">Predictions</button>
+    <button class="nav-tab" onclick="showPage('wallets')">Wallets</button>
+    <button class="nav-tab" onclick="showPage('bethistory')">Bet History</button>
+    <button class="nav-tab" onclick="showPage('profitleaderboard')">Profit Board</button>
+    <button class="nav-tab" onclick="showPage('users')">Users</button>
+    <button class="nav-tab" onclick="showPage('rankings')">Rankings</button>
+    <button class="nav-tab" onclick="showPage('analytics')">Analytics</button>
+    <button class="nav-tab" onclick="showPage('halloffame')">Hall of Fame</button>
+    <button class="nav-tab" onclick="showPage('data')">Data</button>
+  </div>
+  <div class="nav-actions">
+    <button class="theme-btn" onclick="toggleTheme()" title="Toggle Theme" id="themeBtn">🌙</button>
+    <button class="hamburger" id="hamburger" onclick="toggleMobileNav()">
+      <span></span><span></span><span></span>
+    </button>
+  </div>
+</nav>
+
+<!-- ==========================================
+     TOAST CONTAINER
+     ========================================== -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- ==========================================
+     MAIN CONTENT
+     ========================================== -->
+<div class="main" id="main">
+
+  <!-- ===== DASHBOARD PAGE ===== -->
+  <div class="page active" id="page-dashboard">
+    <div class="hero">
+      <div class="hero-title">PREDICTIONS HQ</div>
+      <div class="hero-sub">Track, analyze, and compete with your football prediction league</div>
+      <div class="hero-stats" id="heroStats"></div>
+    </div>
+
+    <!-- Season Selector -->
+    <div class="flex flex-between mb-20 flex-wrap gap-12">
+      <div class="flex gap-8 flex-wrap" id="seasonBadges"></div>
+      <div class="flex gap-8">
+        <button class="btn btn-sm btn-secondary" onclick="openModal('addSeasonModal')">+ Season</button>
+        <button class="btn btn-sm btn-primary" onclick="openModal('addMatchModal')">+ Match</button>
+      </div>
+    </div>
+
+    <div class="grid-4 mb-24" id="dashStats"></div>
+
+    <div class="grid-2 mb-24">
+      <div>
+        <div class="section-title"><span class="icon">🏆</span> Top Outcome Predictors</div>
+        <div class="leaderboard" id="dashOutcomeBoard"></div>
+      </div>
+      <div>
+        <div class="section-title"><span class="icon">🎯</span> Top Exact Score Predictors</div>
+        <div class="leaderboard" id="dashExactBoard"></div>
+      </div>
+    </div>
+
+    <div class="section-title mb-16"><span class="icon">🗓️</span> Recent Matches</div>
+    <div class="matches-grid" id="dashRecentMatches"></div>
+  </div>
+
+  <!-- ===== MATCHES PAGE ===== -->
+  <div class="page" id="page-matches">
+    <div class="page-header">
+      <div class="page-title">MATCHES</div>
+      <div class="page-subtitle">Create and manage all football matches</div>
+    </div>
+    <div class="flex flex-between mb-20 flex-wrap gap-12">
+      <div class="flex gap-12 flex-wrap">
+        <div class="search-bar">
+          <span class="search-icon">🔍</span>
+          <input type="text" class="form-control" id="matchSearch" placeholder="Search matches..." oninput="renderMatches()">
+        </div>
+        <select class="form-control" id="matchStatusFilter" onchange="renderMatches()" style="width:auto">
+          <option value="">All Status</option>
+          <option value="upcoming">Upcoming</option>
+          <option value="finished">Finished</option>
+        </select>
+        <select class="form-control" id="matchSeasonFilter" onchange="renderMatches()" style="width:auto">
+          <option value="">All Seasons</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" onclick="openModal('addMatchModal')">⚽ Add Match</button>
+    </div>
+    <div class="matches-grid" id="matchesGrid"></div>
+  </div>
+
+  <!-- ===== PREDICTIONS PAGE ===== -->
+  <div class="page" id="page-predictions">
+    <div class="page-header">
+      <div class="page-title">PREDICTIONS</div>
+      <div class="page-subtitle">Submit and manage predictions for all users</div>
+    </div>
+    <div class="flex gap-12 mb-20 flex-wrap">
+      <div class="search-bar">
+        <span class="search-icon">🔍</span>
+        <input type="text" class="form-control" id="predSearch" placeholder="Search matches..." oninput="renderPredictionTable()">
+      </div>
+      <select class="form-control" id="predSeasonFilter" onchange="renderPredictionTable()" style="width:auto">
+        <option value="">All Seasons</option>
+      </select>
+      <select class="form-control" id="predStatusFilter" onchange="renderPredictionTable()" style="width:auto">
+        <option value="">All Status</option>
+        <option value="upcoming">Upcoming</option>
+        <option value="finished">Finished</option>
+      </select>
+    </div>
+    <div id="predTableWrap"></div>
+  </div>
+
+  <!-- ===== BET HISTORY & STATISTICS PAGE (PART 4) ===== -->
+  <div class="page" id="page-bethistory">
+    <div class="page-header">
+      <div class="page-title">BET HISTORY</div>
+      <div class="page-subtitle">Full betting history, statistics and performance per player</div>
+    </div>
+
+    <!-- Filters -->
+    <div class="history-filters">
+      <select class="form-control" id="histPlayerFilter" onchange="renderBetHistory()" style="width:auto">
+        <option value="">All Players</option>
+      </select>
+      <select class="form-control" id="histMarketFilter" onchange="renderBetHistory()" style="width:auto">
+        <option value="">All Markets</option>
+        <option value="result">Match Result</option>
+        <option value="btts">BTTS</option>
+        <option value="goals">Over/Under</option>
+        <option value="exact">Exact Score</option>
+      </select>
+      <select class="form-control" id="histStatusFilter" onchange="renderBetHistory()" style="width:auto">
+        <option value="">All Results</option>
+        <option value="won">Won</option>
+        <option value="lost">Lost</option>
+        <option value="pending">Pending</option>
+        <option value="void">Void</option>
+      </select>
+    </div>
+
+    <!-- Overall stats overview bar -->
+    <div class="stats-overview" id="histOverallStats"></div>
+
+    <!-- Per-player accordion blocks -->
+    <div id="histPlayerBlocks"></div>
+  </div>
+
+  <!-- ===== USERS PAGE ===== -->
+  <div class="page" id="page-users">
+    <div class="page-header">
+      <div class="page-title">USERS</div>
+      <div class="page-subtitle">Player profiles and statistics</div>
+    </div>
+    <div id="usersPageActions" class="mb-16"></div>
+    <div class="users-grid" id="usersGrid"></div>
+
+    <!-- User Profile Section -->
+    <div id="userProfileSection" class="hidden mt-24">
+      <button class="btn btn-secondary mb-20" onclick="closeUserProfile()">← Back to Users</button>
+      <div id="userProfileContent"></div>
+    </div>
+  </div>
+
+  <!-- ===== RANKINGS PAGE ===== -->
+  <div class="page" id="page-rankings">
+    <div class="page-header">
+      <div class="page-title">RANKINGS</div>
+      <div class="page-subtitle">Leaderboards and competition standings</div>
+    </div>
+    <div class="points-banner">
+      <div class="points-icon">⭐</div>
+      <div>
+        <div class="points-text"><strong>Points System:</strong> Correct Outcome = 1 pt &nbsp;|&nbsp; Correct Exact Score = 3 bonus pts</div>
+        <div class="points-text" style="font-size:12px;margin-top:2px;">Exact score also counts as a correct outcome automatically</div>
+      </div>
+    </div>
+    <div class="grid-2 mb-24">
+      <div class="leaderboard" id="fullOutcomeBoard">
+        <div class="leaderboard-header"><div class="leaderboard-title">🏆 Outcome Predictions</div></div>
+      </div>
+      <div class="leaderboard" id="fullExactBoard">
+        <div class="leaderboard-header"><div class="leaderboard-title">🎯 Exact Score Predictions</div></div>
+      </div>
+    </div>
+    <div class="section-title mb-16"><span class="icon">⭐</span> Points Leaderboard</div>
+    <div id="pointsBoard"></div>
+
+    <!-- MULTI-PREDICTION: Smart Leaderboard -->
+    <div id="smartLeaderboardSection" class="mt-24"></div>
+    <!-- Part 6: Prediction Leaderboard (all 3 slots counted separately) -->
+    <div id="predictionLeaderboardSection"></div>
+  </div>
+
+  <!-- ===== ANALYTICS PAGE ===== -->
+  <div class="page" id="page-analytics">
+    <div class="page-header">
+      <div class="page-title">ANALYTICS</div>
+      <div class="page-subtitle">Charts and visual insights</div>
+    </div>
+    <div class="flex gap-12 mb-20 flex-wrap">
+      <select class="form-control" id="analyticsSeasonFilter" onchange="renderAnalytics()" style="width:auto">
+        <option value="">All Seasons</option>
+      </select>
+    </div>
+    <div class="grid-2 mb-24">
+      <div class="chart-card">
+        <div class="card-header"><div class="card-title">📊 Outcome Win Rate (%)</div></div>
+        <div class="chart-wrap"><canvas id="chartOutcome"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="card-header"><div class="card-title">🎯 Exact Score Win Rate (%)</div></div>
+        <div class="chart-wrap"><canvas id="chartExact"></canvas></div>
+      </div>
+    </div>
+    <div class="chart-card mb-24">
+      <div class="card-header"><div class="card-title">⭐ Total Points Comparison</div></div>
+      <div class="chart-wrap"><canvas id="chartPoints"></canvas></div>
+    </div>
+    <div class="section-title mb-16"><span class="icon">📅</span> Monthly Statistics</div>
+    <div class="month-grid" id="monthGrid"></div>
+  </div>
+
+  <!-- ===== HALL OF FAME PAGE ===== -->
+  <div class="page" id="page-halloffame">
+    <div class="page-header">
+      <div class="page-title">HALL OF FAME</div>
+      <div class="page-subtitle">The greatest predictors of all time</div>
+    </div>
+    <div class="section-title mb-16"><span class="icon">👑</span> All-Time Points Leaders</div>
+    <div class="flex flex-direction-col gap-12 mb-28" id="hofList" style="display:flex;flex-direction:column;gap:10px"></div>
+    <div class="section-title mb-16"><span class="icon">🎯</span> Highest Exact Score Rate</div>
+    <div class="flex flex-direction-col gap-12 mb-28" id="hofExactList" style="display:flex;flex-direction:column;gap:10px"></div>
+    <div class="section-title mb-16"><span class="icon">🔥</span> Best Win Streaks</div>
+    <div class="flex flex-direction-col gap-12" id="hofStreakList" style="display:flex;flex-direction:column;gap:10px"></div>
+
+    <!-- PART 5 additions -->
+    <div class="hof-betting-section">
+      <div class="section-title mt-24 mb-16"><span class="icon">💰</span> Highest Profit Ever</div>
+      <div style="display:flex;flex-direction:column;gap:10px" id="hofProfitList"></div>
+      <div class="section-title mt-24 mb-16"><span class="icon">📈</span> Highest ROI Ever</div>
+      <div style="display:flex;flex-direction:column;gap:10px" id="hofROIList"></div>
+      <div class="section-title mt-24 mb-16"><span class="icon">🏅</span> Most Successful Overall</div>
+      <div id="hofMostSuccessful"></div>
+    </div>
+  </div>
+
+  <!-- ===== WALLETS PAGE ===== -->
+  <div class="page" id="page-wallets">
+    <div class="page-header">
+      <div class="page-title">WALLETS</div>
+      <div class="page-subtitle">Virtual demo balances — no real money involved</div>
+    </div>
+
+    <!-- Hero summary -->
+    <div class="wallet-hero">
+      <div class="wallet-demo-badge">🎮 Demo Mode — Virtual Currency Only</div>
+      <div class="wallet-hero-title" style="margin-top:12px">VIRTUAL BANKROLL</div>
+      <div class="wallet-hero-sub">Each player starts with $100 demo balance. Admin can edit any balance at any time.</div>
+      <div class="wallet-hero-kpis" id="walletHeroKpis"></div>
+    </div>
+
+    <!-- Admin controls -->
+    <div class="flex flex-between mb-20 flex-wrap gap-12">
+      <div class="flex gap-8 flex-wrap">
+        <button class="btn btn-sm btn-primary" onclick="openModal('walletAdminModal')">⚙️ Edit Balance</button>
+        <button class="btn btn-sm btn-warning" onclick="confirmResetWallets()">↺ Reset All to $100</button>
+      </div>
+      <div class="wallet-admin-note">💡 Admin: click any wallet card or use "Edit Balance" to adjust a player's balance</div>
+    </div>
+
+    <!-- Wallet cards grid -->
+    <div class="wallet-grid" id="walletsGrid"></div>
+  </div>
+
+  <!-- ===== PROFIT LEADERBOARD PAGE (PART 5) ===== -->
+  <div class="page" id="page-profitleaderboard">
+    <div class="page-header">
+      <div class="page-title">PROFIT BOARD</div>
+      <div class="page-subtitle">Betting profit, ROI and performance rankings</div>
+    </div>
+
+    <!-- Highlight cards -->
+    <div class="grid-2 mb-24">
+      <div class="hof-highlight-card" id="p5MostProfitable"></div>
+      <div class="hof-highlight-card roi-card" id="p5BestROI"></div>
+    </div>
+
+    <!-- Charts -->
+    <div class="grid-2 mb-24">
+      <div class="card">
+        <div class="chart-section-hd">💰 Net Profit Comparison</div>
+        <div class="chart-wrap chart-tall"><canvas id="p5ChartProfit"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="chart-section-hd">📈 ROI % Comparison</div>
+        <div class="chart-wrap chart-tall"><canvas id="p5ChartROI"></canvas></div>
+      </div>
+    </div>
+    <div class="card mb-24">
+      <div class="chart-section-hd">🏦 Balance Growth (Current vs Initial)</div>
+      <div class="chart-wrap chart-tall"><canvas id="p5ChartBalance"></canvas></div>
+    </div>
+
+    <!-- Profit leaderboard table -->
+    <div class="section-title mb-16"><span class="icon">🏆</span> Full Profit Leaderboard</div>
+    <div class="profit-lb-wrap" id="profitLbTable"></div>
+
+    <!-- Monthly/Seasonal stats -->
+    <div class="section-title mt-24 mb-16"><span class="icon">📅</span> Monthly Betting Statistics</div>
+    <div id="p5MonthlyStats"></div>
+    <!-- Part 6: ROI Leaderboard (all 3 bets counted separately) -->
+    <div id="roiLeaderboardSection"></div>
+  </div>
+
+  <!-- ===== DATA PAGE ===== -->
+  <div class="page" id="page-data">
+    <div class="page-header">
+      <div class="page-title">DATA</div>
+      <div class="page-subtitle">Import, export, backup and restore your data</div>
+    </div>
+    <div class="grid-2 mb-24">
+      <div class="data-card">
+        <div class="data-icon">📤</div>
+        <div class="data-info">
+          <div class="data-title">Export JSON</div>
+          <div class="data-desc">Download all data as a JSON backup file</div>
+        </div>
+        <button class="btn btn-primary" onclick="exportData()">Export</button>
+      </div>
+      <div class="data-card">
+        <div class="data-icon">📥</div>
+        <div class="data-info">
+          <div class="data-title">Import JSON</div>
+          <div class="data-desc">Restore data from a previously exported file</div>
+        </div>
+        <button class="btn btn-secondary" onclick="document.getElementById('importFile').click()">Import</button>
+        <input type="file" id="importFile" accept=".json" onchange="importData(event)" style="display:none">
+      </div>
+      <div class="data-card">
+        <div class="data-icon">💾</div>
+        <div class="data-info">
+          <div class="data-title">Backup to LocalStorage</div>
+          <div class="data-desc">Save a snapshot to browser storage as a backup</div>
+        </div>
+        <button class="btn btn-secondary" onclick="backupData()">Backup</button>
+      </div>
+      <div class="data-card">
+        <div class="data-icon">♻️</div>
+        <div class="data-info">
+          <div class="data-title">Restore from Backup</div>
+          <div class="data-desc">Load the last saved backup snapshot</div>
+        </div>
+        <button class="btn btn-warning" onclick="restoreBackup()">Restore</button>
+      </div>
+      <div class="data-card" style="border-color:rgba(255,82,82,0.2)">
+        <div class="data-icon">🗑️</div>
+        <div class="data-info">
+          <div class="data-title">Reset All Data</div>
+          <div class="data-desc">Delete all matches, predictions and stats permanently</div>
+        </div>
+        <button class="btn btn-danger" onclick="confirmReset()">Reset</button>
+      </div>
+      <div class="data-card">
+        <div class="data-icon">📊</div>
+        <div class="data-info">
+          <div class="data-title">Storage Usage</div>
+          <div id="storageInfo" class="data-desc">Calculating...</div>
+        </div>
+        <button class="btn btn-secondary" onclick="calcStorage()">Refresh</button>
+      </div>
+      <div class="data-card">
+        <div class="data-icon">📋</div>
+        <div class="data-info">
+          <div class="data-title">Export CSV</div>
+          <div class="data-desc">Download bet history as a spreadsheet</div>
+        </div>
+        <button class="btn btn-csv" onclick="exportCSV()">CSV</button>
+      </div>
+    </div>
+    <div class="section-title mb-16"><span class="icon">⚙️</span> Season Management</div>
+    <div id="seasonManagement"></div>
+  </div>
+
+</div><!-- /main -->
+
+<!-- ==========================================
+     MODALS
+     ========================================== -->
+
+<!-- Add/Edit Match Modal -->
+<div class="modal-overlay" id="addMatchModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="matchModalTitle">ADD MATCH</div>
+      <button class="modal-close" onclick="closeModal('addMatchModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="editMatchId">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Home Team</label>
+          <input type="text" class="form-control" id="homeTeam" placeholder="e.g. Arsenal">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Away Team</label>
+          <input type="text" class="form-control" id="awayTeam" placeholder="e.g. Chelsea">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Match Date</label>
+          <input type="datetime-local" class="form-control" id="matchDate">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Season</label>
+          <select class="form-control" id="matchSeason"></select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Category / Tournament</label>
+        <input type="text" class="form-control" id="matchCategory" placeholder="e.g. Premier League, Champions League">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Home Team Emoji (optional)</label>
+        <input type="text" class="form-control" id="homeEmoji" placeholder="e.g. 🔴" maxlength="4">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Away Team Emoji (optional)</label>
+        <input type="text" class="form-control" id="awayEmoji" placeholder="e.g. 🔵" maxlength="4">
+      </div>
+      <div class="divider"></div>
+      <!-- ODDS SECTION (Part 2) -->
+      <div class="form-group">
+        <label class="form-label" style="font-size:13px;color:var(--text-primary)">💰 Betting Odds <span style="font-size:11px;color:var(--text-muted);font-weight:400">(optional — leave 0 to disable a market)</span></label>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Home Win Odds</label>
+          <input type="number" class="form-control" id="oddsHome" min="1.01" step="0.01" placeholder="e.g. 1.75">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Draw Odds</label>
+          <input type="number" class="form-control" id="oddsDraw" min="1.01" step="0.01" placeholder="e.g. 3.50">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Away Win Odds</label>
+          <input type="number" class="form-control" id="oddsAway" min="1.01" step="0.01" placeholder="e.g. 4.20">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Goal Line (Over/Under)</label>
+          <select class="form-control" id="oddsGoalLine">
+            <option value="0.5">0.5</option><option value="1.5">1.5</option>
+            <option value="2.5" selected>2.5</option><option value="3.5">3.5</option><option value="4.5">4.5</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Over Goals Odds</label>
+          <input type="number" class="form-control" id="oddsOver" min="1.01" step="0.01" placeholder="e.g. 1.95">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Under Goals Odds</label>
+          <input type="number" class="form-control" id="oddsUnder" min="1.01" step="0.01" placeholder="e.g. 1.85">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">BTTS Yes Odds</label>
+          <input type="number" class="form-control" id="oddsBttsYes" min="1.01" step="0.01" placeholder="e.g. 1.90">
+        </div>
+        <div class="form-group">
+          <label class="form-label">BTTS No Odds</label>
+          <input type="number" class="form-control" id="oddsBttsNo" min="1.01" step="0.01" placeholder="e.g. 1.80">
+        </div>
+      </div>
+      <div class="divider"></div>
+      <div class="form-group">
+        <label class="form-label">Status</label>
+        <select class="form-control" id="matchStatus" onchange="toggleScoreFields()">
+          <option value="upcoming">Upcoming</option>
+          <option value="finished">Finished</option>
+        </select>
+      </div>
+      <div id="scoreFields" style="display:none">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Home Goals (Actual)</label>
+            <input type="number" class="form-control" id="homeScore" min="0" value="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Away Goals (Actual)</label>
+            <input type="number" class="form-control" id="awayScore" min="0" value="0">
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('addMatchModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveMatch()">💾 Save Match</button>
+    </div>
+  </div>
+</div>
+
+<!-- Prediction Entry Modal -->
+<div class="modal-overlay" id="predModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">ENTER PREDICTIONS</div>
+      <button class="modal-close" onclick="closeModal('predModal')">✕</button>
+    </div>
+    <div class="modal-body" id="predModalBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('predModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="savePrediction()">💾 Save Prediction</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Season Modal -->
+<div class="modal-overlay" id="addSeasonModal">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-header">
+      <div class="modal-title">ADD SEASON</div>
+      <button class="modal-close" onclick="closeModal('addSeasonModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Season Name</label>
+        <input type="text" class="form-control" id="newSeasonName" placeholder="e.g. 2024/25">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('addSeasonModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="addSeason()">+ Add Season</button>
+    </div>
+  </div>
+</div>
+
+<!-- Wallet Admin Modal -->
+<div class="modal-overlay" id="walletAdminModal">
+  <div class="modal" style="max-width:460px">
+    <div class="modal-header">
+      <div class="modal-title">EDIT WALLET</div>
+      <button class="modal-close" onclick="closeModal('walletAdminModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="background:rgba(255,215,0,0.08);border:1px solid rgba(255,215,0,0.18);border-radius:var(--radius-sm);padding:10px 14px;margin-bottom:16px;font-size:12px;color:var(--text-secondary)">
+        🎮 <strong style="color:var(--gold)">Demo Mode</strong> — Virtual balances only. No real money involved.
+      </div>
+      <div class="form-group">
+        <label class="form-label">Select Player</label>
+        <select class="form-control" id="walletEditUser" onchange="walletEditUserChanged()"></select>
+      </div>
+      <div style="background:var(--bg-primary);border-radius:var(--radius-sm);padding:14px;margin-bottom:16px">
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;text-align:center">
+          <div>
+            <div class="form-label" style="margin-bottom:4px">Current</div>
+            <div class="font-display" style="font-size:22px;color:var(--accent)" id="wep-current">—</div>
+          </div>
+          <div>
+            <div class="form-label" style="margin-bottom:4px">Initial</div>
+            <div class="font-display" style="font-size:22px;color:var(--text-muted)" id="wep-initial">—</div>
+          </div>
+          <div>
+            <div class="form-label" style="margin-bottom:4px">Available</div>
+            <div class="font-display" style="font-size:22px;color:var(--accent3)" id="wep-available">—</div>
+          </div>
+        </div>
+      </div>
+      <div class="divider"></div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Set Balance To ($)</label>
+          <input type="number" class="form-control" id="walletSetAmount" min="0" step="0.01" placeholder="e.g. 150.00" oninput="walletPreviewSet()">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Add / Subtract ($)</label>
+          <input type="number" class="form-control" id="walletAdjustAmount" step="0.01" placeholder="+50 or -20" oninput="walletPreviewAdjust()">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Also update Initial Balance?</label>
+        <select class="form-control" id="walletUpdateInitial">
+          <option value="no">No — keep original initial balance</option>
+          <option value="yes">Yes — reset initial to new value too</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('walletAdminModal')">Cancel</button>
+      <button class="btn btn-warning" onclick="walletAdjust()">± Adjust</button>
+      <button class="btn btn-primary" onclick="walletSetBalance()">💾 Set Balance</button>
+    </div>
+  </div>
+</div>
+
+<!-- Bet Placement Modal (Part 2) -->
+<div class="modal-overlay" id="betModal">
+  <div class="modal" style="max-width:700px">
+    <div class="modal-header">
+      <div class="modal-title" id="betModalTitle">PLACE BETS</div>
+      <button class="modal-close" onclick="closeModal('betModal')">✕</button>
+    </div>
+    <div class="modal-body" id="betModalBody">
+      <!-- populated by openBetModal() -->
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('betModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="confirmAllBets()">💰 Confirm All Bets</button>
+    </div>
+  </div>
+</div>
+
+<!-- PART 3: Quick Edit Odds Modal -->
+<div class="modal-overlay" id="quickOddsModal">
+  <div class="modal" style="max-width:500px">
+    <div class="modal-header">
+      <div class="modal-title" id="quickOddsTitle">EDIT ODDS</div>
+      <button class="modal-close" onclick="closeModal('quickOddsModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="quickOddsMatchId">
+      <div style="background:rgba(245,158,11,0.07);border:1px solid rgba(245,158,11,0.18);border-radius:var(--radius-sm);padding:10px 14px;margin-bottom:16px;font-size:12px;color:var(--text-secondary)">
+        ✏️ Odds can only be edited while the match is <strong style="color:var(--draw)">Upcoming</strong>. Save the match first if you need to change its status.
+      </div>
+      <div class="form-row-3" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+        <div class="form-group">
+          <label class="form-label">🏠 Home Win</label>
+          <input type="number" class="form-control" id="qoHome" min="1.01" step="0.01" placeholder="e.g. 1.75">
+        </div>
+        <div class="form-group">
+          <label class="form-label">🤝 Draw</label>
+          <input type="number" class="form-control" id="qoDraw" min="1.01" step="0.01" placeholder="e.g. 3.50">
+        </div>
+        <div class="form-group">
+          <label class="form-label">✈️ Away Win</label>
+          <input type="number" class="form-control" id="qoAway" min="1.01" step="0.01" placeholder="e.g. 4.20">
+        </div>
+      </div>
+      <div class="form-row-3" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+        <div class="form-group">
+          <label class="form-label">⚽ BTTS Yes</label>
+          <input type="number" class="form-control" id="qoBttsYes" min="1.01" step="0.01" placeholder="e.g. 1.90">
+        </div>
+        <div class="form-group">
+          <label class="form-label">🚫 BTTS No</label>
+          <input type="number" class="form-control" id="qoBttsNo" min="1.01" step="0.01" placeholder="e.g. 1.80">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Goal Line</label>
+          <select class="form-control" id="qoGoalLine">
+            <option value="0.5">0.5</option><option value="1.5">1.5</option>
+            <option value="2.5" selected>2.5</option><option value="3.5">3.5</option><option value="4.5">4.5</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="form-group">
+          <label class="form-label" id="qoOverLabel">Over 2.5 Goals</label>
+          <input type="number" class="form-control" id="qoOver" min="1.01" step="0.01" placeholder="e.g. 1.95">
+        </div>
+        <div class="form-group">
+          <label class="form-label" id="qoUnderLabel">Under 2.5 Goals</label>
+          <input type="number" class="form-control" id="qoUnder" min="1.01" step="0.01" placeholder="e.g. 1.85">
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('quickOddsModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveQuickOdds()">💾 Save Odds</button>
+    </div>
+  </div>
+</div>
+
+<!-- PART 3: Settlement Panel Modal -->
+<div class="modal-overlay" id="settlementModal">
+  <div class="modal" style="max-width:680px">
+    <div class="modal-header">
+      <div class="modal-title" id="settlementModalTitle">SETTLEMENT</div>
+      <button class="modal-close" onclick="closeModal('settlementModal')">✕</button>
+    </div>
+    <div class="modal-body" id="settlementModalBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('settlementModal')">Close</button>
+      <button class="btn btn-primary" id="settleNowBtn" onclick="settleMatchNow()">⚡ Settle All Bets Now</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confirm Dialog -->
+<div class="modal-overlay" id="confirmModal">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-body text-center">
+      <div class="confirm-icon" id="confirmIcon">⚠️</div>
+      <div class="confirm-title" id="confirmTitle">Are you sure?</div>
+      <div class="confirm-msg" id="confirmMsg"></div>
+      <div class="flex gap-12" style="justify-content:center">
+        <button class="btn btn-secondary" onclick="closeModal('confirmModal')">Cancel</button>
+        <button class="btn btn-danger" id="confirmBtn">Confirm</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MULTI-PREDICTION MODAL -->
+<div class="modal-overlay" id="multiPredModal">
+  <div class="modal" style="max-width:680px">
+    <div class="modal-header">
+      <div class="modal-title" id="multiPredTitle">PREDICTIONS</div>
+      <button class="modal-close" onclick="closeModal('multiPredModal')">✕</button>
+    </div>
+    <div class="modal-body" id="multiPredBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('multiPredModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveMultiPredictions()">💾 Save Predictions</button>
+    </div>
+  </div>
+</div>
+
+<!-- User Profile View is inline in page -->
+
+<!-- User Manage Modal (Add / Edit) -->
+<div class="modal-overlay" id="userManageModal">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-header">
+      <div class="modal-title" id="umModalTitle">ADD USER</div>
+      <button class="modal-close" onclick="closeModal('userManageModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="umUserId">
+      <label class="form-label">Player Name</label>
+      <input type="text" id="umUserNameInput" class="form-input" placeholder="Enter player name..." maxlength="40"
+        onkeydown="if(event.key==='Enter')saveUserManage()">
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('userManageModal')">Cancel</button>
+      <button class="btn btn-primary" id="umSaveBtn" onclick="saveUserManage()">+ Add User</button>
+    </div>
+  </div>
+</div>
+
+<!-- User Delete Modal -->
+<div class="modal-overlay" id="userDeleteModal">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header">
+      <div class="modal-title">DELETE USER</div>
+      <button class="modal-close" onclick="closeModal('userDeleteModal')">✕</button>
+    </div>
+    <div class="modal-body text-center">
+      <input type="hidden" id="udUserId">
+      <div style="font-size:36px;margin-bottom:12px">🗑️</div>
+      <div style="font-size:15px;font-weight:600;margin-bottom:6px">Delete <span id="udUserName"></span>?</div>
+      <div style="font-size:13px;color:var(--text-muted);margin-bottom:20px">Choose what to remove:</div>
+      <div class="flex gap-12" style="flex-direction:column">
+        <button class="btn btn-secondary" style="text-align:left;padding:12px 16px"
+          onclick="_doDeleteUser(document.getElementById('udUserId').value,false)">
+          <div style="font-weight:600">Remove Account Only</div>
+          <div style="font-size:11px;opacity:.65;margin-top:2px">Keeps all predictions &amp; bets intact</div>
+        </button>
+        <button class="btn btn-danger" style="text-align:left;padding:12px 16px"
+          onclick="_doDeleteUser(document.getElementById('udUserId').value,true)">
+          <div style="font-weight:600">Delete Account &amp; All Data</div>
+          <div style="font-size:11px;opacity:.65;margin-top:2px">Removes predictions, bets &amp; wallet history</div>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Application Script -->
+<script src="../app.js"></script>
+</body>
+</html>
