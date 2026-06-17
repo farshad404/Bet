@@ -19,6 +19,8 @@
   <link rel="stylesheet" href="onboarding.css"/>
   <!-- PART 3 — Achievements & progression styles -->
   <link rel="stylesheet" href="achievements.css"/>
+  <!-- Season & prediction access control styles -->
+  <link rel="stylesheet" href="seasons.css"/>
 </head>
 <!-- PART 1 — start gated (auth-locked); init() unlocks for a valid session -->
 <body class="auth-locked">
@@ -39,7 +41,7 @@
     <button class="nav-tab" onclick="showPage('rankings')">Rankings</button>
     <button class="nav-tab" onclick="showPage('analytics')">Analytics</button>
     <button class="nav-tab" onclick="showPage('halloffame')">Hall of Fame</button>
-    <button class="nav-tab" onclick="showPage('data')">Data</button>
+    <button class="nav-tab data-only" onclick="showPage('data')">Data</button>
     <!-- PART 3 — Achievements -->
     <button class="nav-tab" id="navTabAchievements" onclick="showPage('achievements')">🏅 Achievements</button>
   </div>
@@ -75,8 +77,8 @@
     <div class="flex flex-between mb-20 flex-wrap gap-12">
       <div class="flex gap-8 flex-wrap" id="seasonBadges"></div>
       <div class="flex gap-8">
-        <button class="btn btn-sm btn-secondary admin-only" onclick="openModal('addSeasonModal')">+ Season</button>
-        <button class="btn btn-sm btn-primary admin-only" onclick="openModal('addMatchModal')">+ Match</button>
+        <button class="btn btn-sm btn-secondary creator-only" onclick="openModal('addSeasonModal')">+ Season</button>
+        <button class="btn btn-sm btn-primary creator-only" onclick="openModal('addMatchModal')">+ Match</button>
       </div>
     </div>
 
@@ -118,7 +120,7 @@
           <option value="">All Seasons</option>
         </select>
       </div>
-      <button class="btn btn-primary admin-only" onclick="openModal('addMatchModal')">⚽ Add Match</button>
+      <button class="btn btn-primary creator-only" onclick="openModal('addMatchModal')">⚽ Add Match</button>
     </div>
     <div class="matches-grid" id="matchesGrid"></div>
   </div>
@@ -144,6 +146,8 @@
       </select>
     </div>
     <div id="predTableWrap"></div>
+    <!-- Expert (Ali / Farshad) predictions — locked until the user submits theirs -->
+    <div id="expertPredPanel"></div>
   </div>
 
   <!-- ===== BET HISTORY & STATISTICS PAGE (PART 4) ===== -->
@@ -1013,5 +1017,7 @@
 <script src="onboarding.js"></script>
 <!-- PART 3 — Achievements & progression (loads last) -->
 <script src="achievements.js"></script>
+<!-- Season & prediction access control (loads after auth.js) -->
+<script src="seasons.js"></script>
 </body>
 </html>
