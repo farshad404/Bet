@@ -68,6 +68,8 @@ function load() {
     d.users.forEach(u => {
       if (u.balance === undefined) u.balance = 100;
       if (u.initialBalance === undefined) u.initialBalance = 100;
+      // PART 1: every user has a role. Legacy users default to "regular".
+      if (u.role === undefined) u.role = 'regular';
     });
     return d;
   } catch(e) { return defaultData(); }
@@ -465,12 +467,12 @@ function renderMatchCard(m) {
         ${matchBets.length > 0 ? `<div class="pred-dist-item"><span class="pred-dist-label">BETS</span><span class="pred-dist-pct" style="color:var(--gold)">${matchBets.length}</span></div>` : ''}
       </div>
       <div class="flex gap-8">
-        <button class="btn-icon" title="Edit Match" onclick="editMatch('${m.id}')">✏️</button>
-        ${m.status==='upcoming' ? `<button class="odds-edit-btn" onclick="openQuickOdds('${m.id}')">📊 Odds</button>` : ''}
+        ${(!window.Auth || Auth.isAdmin()) ? `<button class="btn-icon" title="Edit Match" onclick="editMatch('${m.id}')">✏️</button>` : ''}
+        ${(!window.Auth || Auth.isAdmin()) && m.status==='upcoming' ? `<button class="odds-edit-btn" onclick="openQuickOdds('${m.id}')">📊 Odds</button>` : ''}
         <button class="btn-icon" title="Predict (up to 3 per user)" onclick="openMultiPredModal('${m.id}')">📝</button>
         <button class="bet-match-btn" title="Place Bets" onclick="openBetModal('${m.id}')">💰 Bet</button>
-        ${m.status==='finished' && matchBets.length > 0 ? `<button class="odds-edit-btn" style="background:rgba(0,230,118,0.1);border-color:rgba(0,230,118,0.3);color:var(--accent)" onclick="openSettlementPanel('${m.id}')">⚡ Settle</button>` : ''}
-        <button class="btn-icon" title="Delete" onclick="deleteMatch('${m.id}')" style="color:var(--loss)">🗑️</button>
+        ${(!window.Auth || Auth.isAdmin()) && m.status==='finished' && matchBets.length > 0 ? `<button class="odds-edit-btn" style="background:rgba(0,230,118,0.1);border-color:rgba(0,230,118,0.3);color:var(--accent)" onclick="openSettlementPanel('${m.id}')">⚡ Settle</button>` : ''}
+        ${(!window.Auth || Auth.isAdmin()) ? `<button class="btn-icon" title="Delete" onclick="deleteMatch('${m.id}')" style="color:var(--loss)">🗑️</button>` : ''}
       </div>
     </div>
   </div>`;
@@ -610,8 +612,19 @@ function renderPredictionTable() {
       const rawPred = (db.predictions[m.id]||{})[u.id];
       const arr = Array.isArray(rawPred) ? rawPred : (rawPred ? [rawPred] : []);
       const isLocked = m.status === 'finished' || (m.date && Date.now() > new Date(m.date).getTime());
+
+      // PART 1 — PREDICTION PRIVACY: a regular user cannot see a VIP user's
+      // predictions for an upcoming match until they have fully submitted all
+      // of their own required predictions for that same match.
+      if (window.Auth && Auth.shouldHidePrediction(m.id, u.id)) {
+        html += `<td>${Auth.lockedCellHtml(m.id)}</td>`;
+        continue;
+      }
+      // Only admins (or the owner) may add/edit predictions for a column.
+      const canEdit = !window.Auth || Auth.canEditUser(u.id);
+
       if (!arr.length) {
-        html += `<td><button class="mpred-add" onclick="openMultiPredModal('${m.id}','${u.id}')">+ Add</button></td>`;
+        html += `<td>${canEdit ? `<button class="mpred-add" onclick="openMultiPredModal('${m.id}','${u.id}')">+ Add</button>` : '<span class="mpred-empty">—</span>'}</td>`;
         continue;
       }
       let cellHtml = `<div class="mpred-cell">`;
@@ -625,10 +638,10 @@ function renderPredictionTable() {
         }
         cellHtml += `<span class="${slotCls} mpred-slot" title="P${i+1}: ${label}"><span class="mpred-slot-num">#${i+1}</span>${label}</span>`;
       }
-      if (arr.length < 3 && !isLocked) {
+      if (arr.length < 3 && !isLocked && canEdit) {
         cellHtml += `<span class="mpred-add" onclick="openMultiPredModal('${m.id}','${u.id}')">+</span>`;
       }
-      if (!isLocked) {
+      if (!isLocked && canEdit) {
         cellHtml += `<span class="mpred-add" style="margin-top:1px" onclick="openMultiPredModal('${m.id}','${u.id}')">✏️</span>`;
       }
       cellHtml += `</div>`;
@@ -828,7 +841,7 @@ function saveUserManage() {
     if (user) user.name = name;
   } else {
     const newId = generateUserId();
-    db.users.push({ id: newId, name, balance: 100, initialBalance: 100 });
+    db.users.push({ id: newId, name, balance: 100, initialBalance: 100, role: 'regular' });
     db.userManagement = true;
   }
   save();
@@ -866,13 +879,16 @@ function _doDeleteUser(uid, withData) {
 function renderUsers() {
   const total = db.users.length;
   const active = getActiveUserCount();
+  const isAdmin = !window.Auth || Auth.isAdmin();
+  const vipCount = db.users.filter(u => u.role === 'vip').length;
   document.getElementById('usersPageActions').innerHTML =
     `<div class="users-stats-bar">
       <div class="users-stats-bar-info">
         <span class="users-stat-chip">👥 Total: <strong>${total}</strong></span>
         <span class="users-stat-chip">✅ Active: <strong>${active}</strong></span>
+        <span class="users-stat-chip">⭐ VIP: <strong>${vipCount}</strong></span>
       </div>
-      <button class="btn btn-primary" style="padding:6px 16px;font-size:13px" onclick="openAddUserModal()">+ Add User</button>
+      ${isAdmin ? `<button class="btn btn-primary" style="padding:6px 16px;font-size:13px" onclick="openAddUserModal()">+ Add User</button>` : ''}
     </div>`;
 
   const allStats = getAllUserStats();
@@ -885,14 +901,18 @@ function renderUsers() {
     const isWorst = user.id===worstId && stats.total>0 && user.id!==bestId;
     const streakHtml = stats.currentWinStreak>1 ? `<span class="streak streak-win">🔥 ${stats.currentWinStreak} win streak</span>`
       : stats.currentLossStreak>1 ? `<span class="streak streak-loss">❄️ ${stats.currentLossStreak} loss streak</span>` : '';
-    return `<div class="user-card" onclick="openUserProfile('${user.id}')">
+    const isVip = user.role === 'vip';
+    const roleBadge = isVip
+      ? `<span class="role-badge role-badge-vip">⭐ VIP</span>`
+      : `<span class="role-badge role-badge-regular">👤 Regular</span>`;
+    return `<div class="user-card ${isVip?'user-card-vip':''}" onclick="openUserProfile('${user.id}')">
       <div class="user-avatar">${initials(user.name)}${isBest?'<div class="user-crown">👑</div>':''}</div>
       <div class="user-name">
         ${escHtml(user.name)}
         ${isBest?`<span class="badge-best">BEST</span>`:''}
         ${isWorst?`<span class="badge-worst">WORST</span>`:''}
       </div>
-      <div class="user-rank">${streakHtml || `${stats.points} pts · ${pct(stats.outRate)} outcome`}</div>
+      <div class="user-rank">${roleBadge} ${streakHtml || `${stats.points} pts · ${pct(stats.outRate)} outcome`}</div>
       <div class="user-stats-mini">
         <div class="user-stat-mini"><div class="user-stat-mini-val">${stats.total}</div><div class="user-stat-mini-lbl">Preds</div></div>
         <div class="user-stat-mini"><div class="user-stat-mini-val text-win">${stats.outWins}</div><div class="user-stat-mini-lbl">Wins</div></div>
@@ -900,10 +920,11 @@ function renderUsers() {
         <div class="user-stat-mini"><div class="user-stat-mini-val" style="color:var(--accent2)">${stats.points}</div><div class="user-stat-mini-lbl">Pts</div></div>
         <div class="user-stat-mini"><div class="user-stat-mini-val text-accent">$${(user.balance??100).toFixed(0)}</div><div class="user-stat-mini-lbl">Wallet</div></div>
       </div>
-      <div class="user-card-actions" onclick="event.stopPropagation()">
+      ${isAdmin ? `<div class="user-card-actions" onclick="event.stopPropagation()">
+        <button class="btn-user-role" onclick="authSetUserRole('${user.id}','${isVip?'regular':'vip'}')">${isVip?'↓ Remove VIP':'⭐ Make VIP'}</button>
         <button class="btn-user-edit" onclick="openEditUserModal('${user.id}')">✏️ Edit</button>
         <button class="btn-user-delete" onclick="openDeleteUserModal('${user.id}')">🗑️ Delete</button>
-      </div>
+      </div>` : ''}
     </div>`;
   }).join('');
 }
@@ -1560,6 +1581,8 @@ function renderWalletsPage() {
 
 // Open the wallet admin modal pre-filled for a specific user
 function openWalletEditForUser(userId) {
+  // PART 1 — wallet editing is an admin-only action.
+  if (window.Auth && !Auth.isAdmin()) { toast('Only an admin can edit wallet balances.', 'warn'); return; }
   // populate select
   const sel = document.getElementById('walletEditUser');
   sel.innerHTML = db.users.map(u =>
@@ -3543,6 +3566,13 @@ let _mpUserId  = null;      // null = all users
 let _mpState   = {};        // uid → [{type,outcome,value,homeGoals,awayGoals,goalLine}]
 
 function openMultiPredModal(matchId, userId) {
+  // PART 1 — role scoping: non-admins may only manage their own predictions.
+  if (window.Auth && !Auth.isAdmin()) {
+    const ownId = Auth.currentUserId();
+    if (!ownId) { toast('Your account is not linked to a player profile.', 'error'); return; }
+    if (userId && userId !== ownId) { toast('You can only manage your own predictions.', 'warn'); return; }
+    userId = ownId;
+  }
   _mpMatchId = matchId;
   _mpUserId  = userId || null;
   const m = db.matches.find(m => m.id === matchId);
