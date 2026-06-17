@@ -9,6 +9,52 @@
 
   var ONBOARDING_KEY = 'footballiq_onboarding';
 
+  /* Wikipedia thumbnail API (CORS-enabled with origin=*) */
+  var WP_API = 'https://en.wikipedia.org/w/api.php?action=query&prop=pageimages&format=json&pithumbsize=600&origin=*&titles=';
+  var _photoCache = {};
+
+  function flagImgUrl(code) {
+    var s = { ENG: 'gb-eng', SCT: 'gb-sct', WLS: 'gb-wls' };
+    return 'https://flagcdn.com/w160/' + (s[code] || code.toLowerCase()) + '.png';
+  }
+
+  function hexToRgba(hex, alpha) {
+    var r = parseInt((hex || '#00e676').slice(1, 3), 16) || 0;
+    var g = parseInt((hex || '#00e676').slice(3, 5), 16) || 0;
+    var b = parseInt((hex || '#00e676').slice(5, 7), 16) || 0;
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+  }
+
+  function fetchAllPlayerPhotos() {
+    PLAYERS.forEach(function (p) {
+      if (_photoCache[p.id] !== undefined) return;
+      _photoCache[p.id] = null; // mark in-flight
+      fetch(WP_API + encodeURIComponent(p.name))
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          var pages = data.query && data.query.pages;
+          if (!pages) return;
+          var page = pages[Object.keys(pages)[0]];
+          var url = page && page.thumbnail && page.thumbnail.source;
+          if (url) { _photoCache[p.id] = url; updateCardPhoto(p.id, url); }
+        })
+        .catch(function () {});
+    });
+  }
+
+  function updateCardPhoto(id, url) {
+    if (!url) return;
+    var card = document.getElementById('obPCard_' + id);
+    if (card) {
+      var img = card.querySelector('.ob-pcard-photo');
+      if (img && !img.src) { img.src = url; }
+    }
+    if (_state.player && _state.player.id === id) {
+      var di = $('obDetailPhotoImg');
+      if (di) { di.style.display = ''; di.src = url; }
+    }
+  }
+
   /* ----------------------------------------------------------
      FIFA WORLD CUP NATIONS
      ---------------------------------------------------------- */
@@ -383,6 +429,7 @@
     document.body.classList.add('ob-locked');
     renderCountries('');
     renderCarousel();
+    fetchAllPlayerPhotos();
     startParticleCanvas();
     // Reset to step 1
     goStep(1);
@@ -460,7 +507,11 @@
           'style="animation-delay:' + Math.min(i * 0.025, 0.6) + 's" ' +
           'onclick="obSelectCountry(\'' + esc(c.code) + '\')" ' +
           'title="' + esc(c.name) + '">' +
-          '<span class="ob-country-flag-emoji">' + c.flag + '</span>' +
+          '<div class="ob-country-flag-wrap">' +
+            '<img class="ob-country-flag-img" src="' + flagImgUrl(c.code) + '" alt="" loading="lazy" ' +
+              'onerror="this.style.display=\'none\';var fb=this.nextElementSibling;if(fb)fb.style.display=\'block\'">' +
+            '<span class="ob-flag-fb" style="display:none">' + c.flag + '</span>' +
+          '</div>' +
           '<div class="ob-country-name">' + esc(c.name) + '</div>' +
           '<span class="ob-country-conf-tag">' + esc(c.conf) + '</span>' +
         '</div>'
@@ -522,13 +573,19 @@
     if (!track) return;
     track.innerHTML = PLAYERS.map(function (p, i) {
       var isActive = _state.player && _state.player.id === p.id ? ' active' : '';
+      var photoSrc = _photoCache[p.id] || '';
       return (
         '<div class="ob-player-card' + isActive + '" data-id="' + esc(p.id) + '" ' +
           'id="obPCard_' + esc(p.id) + '" ' +
+          'style="--card-glow:' + hexToRgba(p.accentColor, .28) + '" ' +
           'onclick="obSelectPlayer(\'' + esc(p.id) + '\')">' +
           '<div class="ob-pcard-art">' +
             '<div class="ob-pcard-art-bg" style="background:linear-gradient(145deg,' + p.artFrom + ',' + p.artTo + ')"></div>' +
             '<div class="ob-pcard-speedlines"></div>' +
+            '<img class="ob-pcard-photo' + (photoSrc ? ' loaded' : '') + '" ' +
+              'src="' + photoSrc + '" alt="' + esc(p.name) + '" loading="lazy" ' +
+              'onload="this.classList.add(\'loaded\')" onerror="this.style.display=\'none\'">' +
+            '<div class="ob-pcard-vignette"></div>' +
             '<div class="ob-pcard-flag">' + p.flag + '</div>' +
             '<div class="ob-pcard-num">' + p.jerseyNum + '</div>' +
           '</div>' +
@@ -621,8 +678,18 @@
     if (art) {
       art.style.setProperty('--art-gradient',
         'linear-gradient(145deg,' + p.artFrom + ',' + p.artTo + ')');
+      art.style.setProperty('--player-accent', p.accentColor || '#00e676');
       var artBg = art.querySelector('.ob-art-bg');
       if (artBg) artBg.style.background = 'linear-gradient(145deg,' + p.artFrom + ',' + p.artTo + ')';
+
+      // Show large player photo
+      var photoImg = $('obDetailPhotoImg');
+      if (photoImg) {
+        photoImg.classList.remove('loaded');
+        var cachedUrl = _photoCache[p.id] || '';
+        photoImg.src = cachedUrl;
+        photoImg.style.display = cachedUrl ? '' : 'none';
+      }
 
       var flagEl = art.querySelector('.ob-art-flag-hero');
       if (flagEl) flagEl.textContent = p.flag;
@@ -804,6 +871,32 @@
     }
     hide();
   };
+
+  /* ----------------------------------------------------------
+     PARALLAX + 3D CARD TILT
+     ---------------------------------------------------------- */
+  document.addEventListener('mousemove', function (e) {
+    var screen = $('onboardingScreen');
+    if (!screen || !screen.classList.contains('open')) return;
+    screen.style.setProperty('--mx', e.clientX / window.innerWidth - 0.5);
+    screen.style.setProperty('--my', e.clientY / window.innerHeight - 0.5);
+    var card = e.target && e.target.closest
+      ? e.target.closest('.ob-country-card,.ob-player-card')
+      : null;
+    if (card) {
+      var rect = card.getBoundingClientRect();
+      card.style.setProperty('--card-rx', (((e.clientX - rect.left) / rect.width - 0.5) * 18) + 'deg');
+      card.style.setProperty('--card-ry', (((e.clientY - rect.top) / rect.height - 0.5) * -12) + 'deg');
+    }
+  });
+  document.addEventListener('mouseout', function (e) {
+    var el = e.target;
+    if (el && el.classList &&
+        (el.classList.contains('ob-country-card') || el.classList.contains('ob-player-card'))) {
+      el.style.setProperty('--card-rx', '0deg');
+      el.style.setProperty('--card-ry', '0deg');
+    }
+  });
 
   /* ----------------------------------------------------------
      PUBLIC API
