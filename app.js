@@ -1409,6 +1409,8 @@ function renderWalletsPage() {
     const changeAmt = bal - initBal;
     const changeStr = (changeAmt >= 0 ? '+' : '') + '$' + changeAmt.toFixed(2);
     const changeColor = changeAmt >= 0 ? 'var(--win)' : 'var(--loss)';
+    const bs = getBettingStats(u.id);
+    const roiColor = bs.roi >= 0 ? 'var(--win)' : 'var(--loss)';
 
     return `<div class="wallet-card" onclick="openWalletEditForUser('${u.id}')">
       <div class="wallet-card-header">
@@ -1434,6 +1436,17 @@ function renderWalletsPage() {
       </div>
       <div class="wallet-progress-wrap">
         <div class="wallet-progress-fill" style="width:${Math.min(pct,100)}%;background:${barColor}"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:10px 0 4px;border-top:1px solid var(--border);margin-top:8px;font-size:11px;text-align:center">
+        <div><div style="font-weight:700;color:${changeColor}">${changeAmt>=0?'+':''}$${changeAmt.toFixed(2)}</div><div style="color:var(--text-muted)">P&amp;L</div></div>
+        <div><div style="font-weight:700;color:var(--accent3)">$${bs.totalStaked.toFixed(2)}</div><div style="color:var(--text-muted)">Staked</div></div>
+        <div><div style="font-weight:700;color:var(--accent)">$${bs.totalReturns.toFixed(2)}</div><div style="color:var(--text-muted)">Return</div></div>
+        <div><div style="font-weight:700;color:${roiColor}">${bs.roi.toFixed(1)}%</div><div style="color:var(--text-muted)">ROI</div></div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:4px 0 8px;font-size:11px;text-align:center">
+        <div><div style="font-weight:700;color:var(--win)">${bs.won}W</div><div style="color:var(--text-muted)">Won</div></div>
+        <div><div style="font-weight:700;color:var(--loss)">${bs.lost}L</div><div style="color:var(--text-muted)">Lost</div></div>
+        <div><div style="font-weight:700;color:var(--gold)">${bs.winRate.toFixed(1)}%</div><div style="color:var(--text-muted)">Win Rate</div></div>
       </div>
       <div class="wallet-card-footer">
         <span class="wallet-demo-badge">🎮 Demo</span>
@@ -2375,20 +2388,22 @@ function settleBetsForMatch(m) {
       if (won) {
         const profit  = parseFloat((bet.stake * (bet.odds - 1)).toFixed(2));
         const returns = parseFloat((bet.stake * bet.odds).toFixed(2));
-        bet.status        = 'won';
-        bet.profit        = profit;
-        bet.returns       = returns;
-        bet.settledAt     = new Date().toISOString();
+        bet.status         = 'won';
+        bet.profit         = profit;
+        bet.returns        = returns;
+        bet.settledAt      = new Date().toISOString();
+        bet.settlementDate = bet.settledAt;
         // Credit winnings (stake already deducted when bet was placed)
         user.balance = parseFloat((user.balance + returns).toFixed(2));
-        bet.balanceAfter  = user.balance;  // Part 4: snapshot balance after settlement
+        bet.balanceAfter   = user.balance;
       } else {
-        bet.status        = 'lost';
-        bet.profit        = -bet.stake;
-        bet.returns       = 0;
-        bet.settledAt     = new Date().toISOString();
+        bet.status         = 'lost';
+        bet.profit         = -bet.stake;
+        bet.returns        = 0;
+        bet.settledAt      = new Date().toISOString();
+        bet.settlementDate = bet.settledAt;
         // Stake already deducted — nothing more to do
-        bet.balanceAfter  = user.balance;  // Part 4: snapshot balance after settlement
+        bet.balanceAfter   = user.balance;
       }
       count++;
     }
@@ -3208,10 +3223,16 @@ function _buildProfileWallet(uid) {
       <div class="wps-item"><div class="wps-val" style="color:var(--accent3)">$${(u.balance??100).toFixed(2)}</div><div class="wps-lbl">Available Balance</div></div>
     </div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px">
-      <div class="wps-item"><div class="wps-val ${change>=0?'text-win':'text-loss'}">${change>=0?'+':''}$${change.toFixed(2)}</div><div class="wps-lbl">P&L</div></div>
+      <div class="wps-item"><div class="wps-val ${change>=0?'text-win':'text-loss'}">${change>=0?'+':''}$${change.toFixed(2)}</div><div class="wps-lbl">Total P&amp;L</div></div>
       <div class="wps-item"><div class="wps-val text-accent">${s.total}</div><div class="wps-lbl">Total Bets</div></div>
-      <div class="wps-item"><div class="wps-val" style="color:var(--accent3)">$${s.totalStaked.toFixed(2)}</div><div class="wps-lbl">Total Staked</div></div>
-      <div class="wps-item"><div class="wps-val ${s.roi>=0?'text-win':'text-loss'}">${pct(s.roi)}</div><div class="wps-lbl">ROI</div></div>
+      <div class="wps-item"><div class="wps-val" style="color:var(--accent3)">$${s.totalStaked.toFixed(2)}</div><div class="wps-lbl">Total Stake</div></div>
+      <div class="wps-item"><div class="wps-val ${s.roi>=0?'text-win':'text-loss'}">${pct(s.roi)}</div><div class="wps-lbl">ROI %</div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:10px">
+      <div class="wps-item"><div class="wps-val" style="color:var(--accent)">$${s.totalReturns.toFixed(2)}</div><div class="wps-lbl">Total Return</div></div>
+      <div class="wps-item"><div class="wps-val" style="color:var(--win)">${s.won}</div><div class="wps-lbl">Winning Bets</div></div>
+      <div class="wps-item"><div class="wps-val" style="color:var(--loss)">${s.lost}</div><div class="wps-lbl">Losing Bets</div></div>
+      <div class="wps-item"><div class="wps-val" style="color:var(--gold)">${s.winRate.toFixed(1)}%</div><div class="wps-lbl">Win Rate %</div></div>
     </div>
     <div style="margin-top:12px"><button class="btn btn-sm btn-primary" onclick="openWalletEditForUser('${uid}')">⚙️ Edit Balance</button></div>
   </div>`;
