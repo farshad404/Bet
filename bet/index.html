@@ -15,6 +15,8 @@
   <link rel="stylesheet" href="../style.css"/>
   <!-- PART 1 — Authentication / Roles / Privacy styles -->
   <link rel="stylesheet" href="auth.css"/>
+  <!-- PART 2 — Onboarding styles -->
+  <link rel="stylesheet" href="onboarding.css"/>
 </head>
 <!-- PART 1 — start gated (auth-locked); init() unlocks for a valid session -->
 <body class="auth-locked">
@@ -872,9 +874,129 @@
   </div>
 </div>
 
+<!-- ==========================================
+     PART 2 — ONBOARDING SCREEN
+     ========================================== -->
+<div class="ob-screen" id="onboardingScreen">
+  <!-- Ambient background canvas (particles) -->
+  <canvas class="ob-particle-canvas" id="obParticleCanvas"></canvas>
+
+  <!-- Ambient gradient orbs -->
+  <div class="ob-ambient" aria-hidden="true">
+    <span class="ob-orb ob-orb-1"></span>
+    <span class="ob-orb ob-orb-2"></span>
+    <span class="ob-orb ob-orb-3"></span>
+  </div>
+
+  <!-- Top bar: logo + step indicator -->
+  <div class="ob-topbar">
+    <div class="ob-logo"><span class="ob-logo-icon">⚽</span>FootballIQ</div>
+    <div class="ob-step-indicator">
+      <div class="ob-step-dot active" id="obStepDot1">
+        <div class="ob-step-circle"><span>1</span></div>
+        <div class="ob-step-lbl">Country</div>
+      </div>
+      <div class="ob-step-connector" id="obStepConn">
+        <div class="ob-step-connector-fill"></div>
+      </div>
+      <div class="ob-step-dot" id="obStepDot2">
+        <div class="ob-step-circle"><span>2</span></div>
+        <div class="ob-step-lbl">Player</div>
+      </div>
+    </div>
+    <div style="width:140px"></div><!-- spacer -->
+  </div>
+
+  <!-- ===== STEP 1: COUNTRY SELECTION ===== -->
+  <div class="ob-panel ob-panel-1 active" id="obPanel1">
+    <div class="ob-panel-header">
+      <div class="ob-panel-title">CHOOSE YOUR COUNTRY</div>
+      <div class="ob-panel-subtitle">Pick your favorite FIFA World Cup nation</div>
+    </div>
+
+    <!-- Search -->
+    <div class="ob-search-wrap">
+      <span class="ob-search-icon">🔍</span>
+      <input type="text" class="ob-search-input" id="obCountrySearch"
+        placeholder="Search countries…" oninput="obSearchCountries(this.value)" autocomplete="off">
+      <button class="ob-search-clear" id="obSearchClear" onclick="obClearSearch()" style="display:none" aria-label="Clear search">✕</button>
+    </div>
+
+    <!-- Confederation filter chips -->
+    <div class="ob-conf-chips">
+      <button class="ob-conf-chip active" data-conf="ALL" onclick="obSetConf('ALL')">All</button>
+      <button class="ob-conf-chip" data-conf="UEFA" onclick="obSetConf('UEFA')">🌍 UEFA</button>
+      <button class="ob-conf-chip" data-conf="CONMEBOL" onclick="obSetConf('CONMEBOL')">🌎 CONMEBOL</button>
+      <button class="ob-conf-chip" data-conf="CONCACAF" onclick="obSetConf('CONCACAF')">🌎 CONCACAF</button>
+      <button class="ob-conf-chip" data-conf="CAF" onclick="obSetConf('CAF')">🌍 CAF</button>
+      <button class="ob-conf-chip" data-conf="AFC" onclick="obSetConf('AFC')">🌏 AFC</button>
+      <button class="ob-conf-chip" data-conf="OFC" onclick="obSetConf('OFC')">🌏 OFC</button>
+    </div>
+
+    <!-- Country grid (scrollable) -->
+    <div class="ob-country-scroll">
+      <div class="ob-country-grid" id="obCountryGrid"></div>
+    </div>
+
+    <!-- Footer: preview + next button -->
+    <div class="ob-panel-footer">
+      <div class="ob-footer-preview" id="obCountryPreview" style="display:none"></div>
+      <button class="ob-btn-next" id="obNextBtn" onclick="obGoStep2()" disabled>
+        Continue →
+      </button>
+    </div>
+  </div>
+
+  <!-- ===== STEP 2: PLAYER SELECTION ===== -->
+  <div class="ob-panel ob-panel-2" id="obPanel2">
+    <div class="ob-panel-header">
+      <div class="ob-panel-title">CHOOSE YOUR PLAYER</div>
+      <div class="ob-panel-subtitle">Select your favorite football superstar</div>
+    </div>
+
+    <div class="ob-player-stage" id="obPlayerStage">
+
+      <!-- Left panel: player detail (revealed on selection) -->
+      <div class="ob-player-detail" id="obPlayerDetail">
+        <!-- Cinematic art area -->
+        <div class="ob-detail-art" id="obDetailArt">
+          <div class="ob-art-bg"></div>
+          <div class="ob-art-speedlines"></div>
+          <div class="ob-art-vignette"></div>
+          <div class="ob-art-flag-hero">⚽</div>
+          <div class="ob-art-jersey-num">10</div>
+          <div class="ob-art-particles" id="obArtParticles"></div>
+        </div>
+        <!-- Player info scroll area -->
+        <div class="ob-detail-info" id="obDetailInfo"></div>
+      </div>
+
+      <!-- Right: horizontal carousel -->
+      <div class="ob-carousel-section">
+        <button class="ob-carousel-arrow" id="obArrowPrev" onclick="obCarouselNav(-1)" aria-label="Previous">‹</button>
+        <div class="ob-carousel-viewport" id="obCarouselViewport">
+          <div class="ob-carousel-track" id="obCarouselTrack"></div>
+        </div>
+        <button class="ob-carousel-arrow" id="obArrowNext" onclick="obCarouselNav(1)" aria-label="Next">›</button>
+      </div>
+    </div>
+
+    <!-- Footer: back + player preview + finish -->
+    <div class="ob-panel-footer">
+      <button class="ob-btn-back" onclick="obGoStep1()">← Back</button>
+      <div class="ob-player-footer-preview" id="obPlayerPreview" style="display:none"></div>
+      <button class="ob-btn-finish" id="obFinishBtn" onclick="obComplete()" disabled>
+        Enter FootballIQ ⚽
+      </button>
+    </div>
+  </div>
+</div>
+
 <!-- Application Script -->
 <script src="../app.js"></script>
 <!-- PART 1 — Authentication / Roles / Privacy logic (loads after app.js) -->
 <script src="auth.js"></script>
+<!-- PART 2 — Onboarding flow (loads after auth.js) -->
+<script src="onboarding.js"></script>
 </body>
 </html>

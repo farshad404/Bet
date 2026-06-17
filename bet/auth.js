@@ -337,6 +337,13 @@
     if (lp) lp.value = ''; if (sp) sp.value = '';
     hideAuth();
     applyRoleUI();
+    // PART 2: Show onboarding for users who haven't completed it yet.
+    if (acc.userId && window.Onboarding && typeof window.Onboarding.needsOnboarding === 'function') {
+      if (window.Onboarding.needsOnboarding(acc.userId)) {
+        window.Onboarding.show();
+        return;
+      }
+    }
     // Re-render so role gating + prediction privacy take effect immediately.
     if (typeof showPage === 'function') showPage(currentPageName());
   }
