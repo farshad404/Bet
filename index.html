@@ -633,6 +633,181 @@
     }
 
     /* =============================================
+       LAYER 1b — STORM SKY (clouds + atmosphere)
+    ============================================= */
+    .sky {
+      position: fixed; inset: 0;
+      pointer-events: none; z-index: 1;
+      overflow: hidden;
+      opacity: 0;
+      transition: opacity 4s ease;
+    }
+    body.ud  .sky { opacity: 1; }
+    body.xin .sky { opacity: 0.5; }
+
+    /* Red glowing high atmosphere */
+    .sky-glow {
+      position: absolute; left: -10%; right: -10%; top: -12%;
+      height: 62%;
+      background:
+        radial-gradient(ellipse at 50% 0%,  rgba(150,0,35,0.38) 0%, transparent 70%),
+        radial-gradient(ellipse at 18% 8%,  rgba(90,0,25,0.32)  0%, transparent 60%),
+        radial-gradient(ellipse at 82% 4%,  rgba(120,0,30,0.30) 0%, transparent 60%);
+      will-change: opacity;
+      animation: skyPulse 7s ease-in-out infinite;
+    }
+    @keyframes skyPulse {
+      0%,100% { opacity: 0.7; }
+      50%     { opacity: 1; }
+    }
+
+    /* Heavy dark storm clouds */
+    .cloud {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(40px);
+      mix-blend-mode: multiply;
+      will-change: transform;
+    }
+    .cloud-a {
+      width: 64vw; height: 32vh; top: -8vh; left: -16vw;
+      background: radial-gradient(ellipse, rgba(12,0,4,0.96) 0%, rgba(45,0,14,0.55) 46%, transparent 72%);
+      animation: cloudDrift1 44s ease-in-out infinite alternate;
+    }
+    .cloud-b {
+      width: 58vw; height: 28vh; top: 2vh; left: 28vw;
+      background: radial-gradient(ellipse, rgba(22,0,8,0.9) 0%, rgba(60,0,18,0.5) 50%, transparent 74%);
+      animation: cloudDrift2 56s ease-in-out infinite alternate;
+    }
+    .cloud-c {
+      width: 72vw; height: 36vh; top: -12vh; left: 52vw;
+      background: radial-gradient(ellipse, rgba(8,0,3,0.96) 0%, rgba(40,0,12,0.55) 48%, transparent 70%);
+      animation: cloudDrift1 68s ease-in-out infinite alternate-reverse;
+    }
+    @keyframes cloudDrift1 {
+      from { transform: translate3d(0,0,0)        scale(1);    }
+      to   { transform: translate3d(14vw,3vh,0)   scale(1.12); }
+    }
+    @keyframes cloudDrift2 {
+      from { transform: translate3d(0,0,0)        scale(1);    }
+      to   { transform: translate3d(-12vw,-2vh,0) scale(1.08); }
+    }
+
+    /* Distant corrupted spires — hidden, revealed by lightning */
+    .horizon {
+      position: absolute; left: 0; right: 0; bottom: 0;
+      width: 100%; height: 46%;
+      fill: #05000a;
+      opacity: 0.06;
+      transition: opacity 0.8s ease;
+      filter: drop-shadow(0 0 2px rgba(120,0,30,0.4));
+    }
+    body.flash .horizon {
+      opacity: 0.5;
+      transition: opacity 0.05s ease;
+    }
+
+    /* =============================================
+       ATMOSPHERE — darken / contrast / corruption
+    ============================================= */
+    .atmosphere {
+      position: fixed; inset: 0;
+      pointer-events: none; z-index: 150;
+      opacity: 0;
+      transition: opacity 4s ease;
+      backdrop-filter: contrast(1.12) brightness(0.84) saturate(1.18);
+      -webkit-backdrop-filter: contrast(1.12) brightness(0.84) saturate(1.18);
+    }
+    body.ud .atmosphere { opacity: 1; }
+
+    /* =============================================
+       LAYER 3b — FRONT VINES (partially over content)
+    ============================================= */
+    .vine-front {
+      position: fixed; inset: 0;
+      pointer-events: none; z-index: 100;
+      opacity: 0;
+      transition: opacity 4s ease;
+    }
+    body.ud  .vine-front { opacity: 0.9; }
+    body.xin .vine-front { opacity: 0; }
+
+    /* Roots/vines pulse with red energy */
+    body.ud #vineWrap .vp,
+    body.ud #vineFront .vp {
+      animation: vinePulse 3.4s ease-in-out infinite;
+    }
+    @keyframes vinePulse {
+      0%,100% { filter: drop-shadow(0 0 1px rgba(170,0,30,0.45)); }
+      50%     { filter: drop-shadow(0 0 6px rgba(225,25,45,0.95)); }
+    }
+
+    /* =============================================
+       RED LIGHTNING SYSTEM
+    ============================================= */
+    .lightning-flash {
+      position: fixed; inset: 0;
+      pointer-events: none; z-index: 250;
+      opacity: 0;
+      mix-blend-mode: screen;
+      background: radial-gradient(ellipse at 50% 0%,
+        rgba(255,90,100,0.6) 0%,
+        rgba(190,0,35,0.28) 38%,
+        transparent 76%);
+    }
+    body.flash .lightning-flash { animation: flashHit 0.5s ease-out; }
+    @keyframes flashHit {
+      0%   { opacity: 0; }
+      6%   { opacity: 1; }
+      14%  { opacity: 0.25; }
+      24%  { opacity: 0.9; }
+      45%  { opacity: 0; }
+      100% { opacity: 0; }
+    }
+
+    #boltLayer {
+      position: fixed; inset: 0;
+      pointer-events: none; z-index: 251;
+      opacity: 0;
+    }
+    #boltLayer.on { animation: boltFlash 0.46s ease-out; }
+    @keyframes boltFlash {
+      0%   { opacity: 0; }
+      8%   { opacity: 1; }
+      22%  { opacity: 0.35; }
+      32%  { opacity: 0.95; }
+      55%  { opacity: 0; }
+      100% { opacity: 0; }
+    }
+
+    /* =============================================
+       CAMERA SHAKE (during lightning strikes)
+    ============================================= */
+    @keyframes camShake {
+      0%,100% { transform: translate3d(0,0,0) rotate(0deg); }
+      18%     { transform: translate3d(-4px,3px,0) rotate(-0.4deg); }
+      36%     { transform: translate3d(5px,-3px,0) rotate(0.35deg); }
+      54%     { transform: translate3d(-3px,4px,0) rotate(-0.3deg); }
+      72%     { transform: translate3d(4px,-2px,0) rotate(0.4deg); }
+      88%     { transform: translate3d(-2px,2px,0) rotate(-0.2deg); }
+    }
+    body.shake .hub-content,
+    body.shake .sky,
+    body.shake .vine-front { animation: camShake 0.46s ease-in-out; }
+
+    /* =============================================
+       PERSPECTIVE DISTORTION (UD only)
+    ============================================= */
+    body.ud .cards-row {
+      transform: perspective(1500px) rotateX(2.4deg);
+      transition: transform var(--tr) ease;
+    }
+    body.ud .hub-logo {
+      transform: perspective(1500px) rotateX(1.6deg);
+      transition: transform var(--tr) ease;
+    }
+
+    /* =============================================
        RESPONSIVE
     ============================================= */
     @media (max-width: 700px) {
@@ -653,25 +828,52 @@
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
         transition-duration: 0.5s !important;
       }
-      #sporeCanvas, .fog { display: none !important; }
+      #sporeCanvas, .fog, .cloud { display: none !important; }
+      .atmosphere { backdrop-filter: brightness(0.85) !important;
+                    -webkit-backdrop-filter: brightness(0.85) !important; }
     }
 
     /* Effects disabled */
     body.no-fx #sporeCanvas,
     body.no-fx .fog,
+    body.no-fx .sky,
+    body.no-fx .atmosphere,
     body.no-fx .vine-wrap,
+    body.no-fx .vine-front,
+    body.no-fx .lightning-flash,
+    body.no-fx #boltLayer,
     body.no-fx .rift,
     body.no-fx .flicker { display: none !important; }
-    body.no-fx .hub-content { animation: none !important; }
+    body.no-fx .hub-content,
+    body.no-fx .sky,
+    body.no-fx .vine-front { animation: none !important; }
     body.no-fx .hub-content::after { display: none !important; }
+    body.no-fx.ud .cards-row,
+    body.no-fx.ud .hub-logo { transform: none !important; }
   </style>
 </head>
 <body>
 
   <!-- ── BACKGROUND LAYERS ─────────────────────── -->
   <div class="bg-grid" aria-hidden="true"></div>
+
+  <!-- Living storm sky -->
+  <div class="sky" aria-hidden="true">
+    <div class="sky-glow"></div>
+    <div class="cloud cloud-a"></div>
+    <div class="cloud cloud-b"></div>
+    <div class="cloud cloud-c"></div>
+    <svg class="horizon" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMax slice">
+      <path d="M0,300 L0,214 L42,150 L74,206 L122,96 L162,206 L212,156 L262,66 L302,206
+               L342,176 L392,116 L442,210 L502,134 L562,206 L612,76 L662,206 L722,164
+               L772,104 L822,206 L882,144 L942,206 L992,124 L1052,206 L1102,154 L1162,94
+               L1200,200 L1200,300 Z"/>
+    </svg>
+  </div>
+
   <canvas id="sporeCanvas" aria-hidden="true"></canvas>
   <div class="fog fog-1" aria-hidden="true"></div>
   <div class="fog fog-2" aria-hidden="true"></div>
@@ -681,6 +883,14 @@
   <div class="vignette" aria-hidden="true"></div>
   <div class="rift" aria-hidden="true"></div>
   <div class="flicker" aria-hidden="true"></div>
+
+  <!-- Corruption atmosphere (darken / contrast) -->
+  <div class="atmosphere" aria-hidden="true"></div>
+  <!-- Front roots/vines (partially over content) -->
+  <div class="vine-front" id="vineFront" aria-hidden="true"></div>
+  <!-- Lightning -->
+  <div class="lightning-flash" aria-hidden="true"></div>
+  <svg id="boltLayer" aria-hidden="true"></svg>
 
   <!-- ── ACCESSIBILITY / FX TOGGLE ──────────────── -->
   <button class="btn-fx" id="btnFx" title="Toggle visual effects" aria-label="Toggle visual effects">✦ Effects</button>
@@ -695,6 +905,10 @@
       <input type="checkbox" id="chkAuto" aria-label="Enable auto-transition to Upside Down"/>
       <span>Auto-transition</span>
     </label>
+    <button class="ctrl-auto" id="btnSound" type="button"
+            aria-pressed="false" aria-label="Toggle ambient sound" style="cursor:pointer">
+      <span aria-hidden="true">🔇</span><span>Ambient Sound</span>
+    </button>
   </div>
 
   <!-- ── MAIN HUB CONTENT ───────────────────────── -->
@@ -756,14 +970,18 @@
     const KEY_WORLD  = 'piq_world';
     const KEY_AUTO   = 'piq_auto';
     const KEY_FX     = 'piq_fx';
+    const KEY_SND    = 'piq_snd';
 
     let world      = 'normal';   // 'normal' | 'ud'
     let inTransit  = false;
     let autoOn     = localStorage.getItem(KEY_AUTO) !== 'false';
     let fxOn       = localStorage.getItem(KEY_FX)   !== 'false';
+    let soundOn    = localStorage.getItem(KEY_SND)  === 'true';
     let autoTimer  = null;
     let sporeRAF   = null;
     let sporeAmt   = 0;          // 0 → 1 particle opacity
+
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const body      = document.body;
     const btnWorld  = document.getElementById('btnWorld');
@@ -771,6 +989,8 @@
     const worldLbl  = document.getElementById('worldLabel');
     const chkAuto   = document.getElementById('chkAuto');
     const btnFx     = document.getElementById('btnFx');
+    const btnSound  = document.getElementById('btnSound');
+    const boltLayer = document.getElementById('boltLayer');
 
     document.getElementById('yr').textContent = new Date().getFullYear();
     chkAuto.checked = autoOn;
@@ -830,11 +1050,41 @@
         makeLeaf(310, 250, 7, 11, 20),
         makeLeaf(212, 110, 9, 14, 30),
       ]},
+      /* Top-edge root (centre) */
+      { pos: 'top:0;left:calc(50% - 150px)', w: 300, h: 250, els: [
+        makeVinePath('M 150,-30 C 138,40 168,78 150,140 C 134,192 162,212 150,250', 2.2),
+        makeVinePath('M 150,140 C 124,150 110,128 96,138', 1.5),
+        makeLeaf(96, 138, 8, 12, -28),
+        makeLeaf(150, 140, 9, 14, 22),
+      ]},
+      /* Bottom-edge root (centre) */
+      { pos: 'bottom:0;left:calc(50% - 150px)', w: 300, h: 250, els: [
+        makeVinePath('M 150,280 C 162,210 132,172 150,110 C 166,58 138,38 150,0', 2.2),
+        makeVinePath('M 150,110 C 176,100 190,122 204,112', 1.5),
+        makeLeaf(204, 112, 8, 12, 28),
+        makeLeaf(150, 110, 9, 14, -22),
+      ]},
     ];
 
-    function buildVines() {
-      const wrap = document.getElementById('vineWrap');
-      wrap.innerHTML = vineDefs.map(v =>
+    /* Larger translucent vines that creep in FRONT of the content */
+    const frontVineDefs = [
+      { pos: 'top:0;left:0', w: 540, h: 540, els: [
+        makeVinePath('M -40,-40 C 60,40 18,168 112,236 C 206,304 156,430 236,486', 5),
+        makeVinePath('M 112,236 C 70,214 38,254 22,292', 3),
+        makeLeaf(22, 292, 17, 26, 24),
+        makeLeaf(112, 236, 19, 30, -20),
+      ]},
+      { pos: 'bottom:0;right:0', w: 540, h: 540, els: [
+        makeVinePath('M 580,580 C 480,486 522,360 428,292 C 334,224 384,98 304,42', 5),
+        makeVinePath('M 428,292 C 470,270 502,310 518,348', 3),
+        makeLeaf(518, 348, 17, 26, -24),
+        makeLeaf(428, 292, 19, 30, 20),
+      ]},
+    ];
+
+    function buildVineSet(wrapId, defs) {
+      const wrap = document.getElementById(wrapId);
+      wrap.innerHTML = defs.map(v =>
         `<svg style="position:absolute;${v.pos};overflow:visible;pointer-events:none"
               width="${v.w}" height="${v.h}" viewBox="0 0 ${v.w} ${v.h}" fill="none">
           ${v.els.join('')}
@@ -847,7 +1097,7 @@
             const len = p.getTotalLength();
             p.style.strokeDasharray = len;
             p.style.strokeDashoffset = len;
-            p.style.transition = 'stroke-dashoffset 3.5s cubic-bezier(0.4,0,0.2,1)';
+            p.style.transition = 'stroke-dashoffset 3.8s cubic-bezier(0.4,0,0.2,1)';
           } catch(_) {}
         });
         wrap.querySelectorAll('ellipse.vp').forEach(el => {
@@ -857,24 +1107,29 @@
       });
     }
 
+    function buildVines() {
+      buildVineSet('vineWrap',  vineDefs);
+      buildVineSet('vineFront', frontVineDefs);
+    }
+
     function growVines() {
       let delay = 0;
-      document.querySelectorAll('#vineWrap path.vp').forEach(p => {
+      document.querySelectorAll('#vineWrap path.vp, #vineFront path.vp').forEach(p => {
         setTimeout(() => { p.style.strokeDashoffset = '0'; }, delay);
-        delay += 80;
+        delay += 70;
       });
       setTimeout(() => {
-        document.querySelectorAll('#vineWrap ellipse.vp').forEach(el => {
+        document.querySelectorAll('#vineWrap ellipse.vp, #vineFront ellipse.vp').forEach(el => {
           el.style.opacity = '1';
         });
-      }, 600);
+      }, 700);
     }
 
     function shrinkVines() {
-      document.querySelectorAll('#vineWrap path.vp').forEach(p => {
+      document.querySelectorAll('#vineWrap path.vp, #vineFront path.vp').forEach(p => {
         p.style.strokeDashoffset = p.style.strokeDasharray;
       });
-      document.querySelectorAll('#vineWrap ellipse.vp').forEach(el => {
+      document.querySelectorAll('#vineWrap ellipse.vp, #vineFront ellipse.vp').forEach(el => {
         el.style.opacity = '0';
       });
     }
@@ -900,21 +1155,24 @@
         this.reset();
       }
       reset() {
+        /* ~40% drift as cold grey ash, the rest as glowing red embers */
+        this.ash = Math.random() < 0.4;
         this.x   = Math.random() * canvas.width;
         this.y   = this.boot ? Math.random() * canvas.height : canvas.height + 12;
-        this.vx  = (Math.random() - 0.5) * 0.45;
-        this.vy  = -(Math.random() * 0.65 + 0.18);
-        this.r   = Math.random() * 2.8 + 0.6;
+        this.vx  = (Math.random() - 0.5) * (this.ash ? 0.6 : 0.45);
+        /* particles drift UPWARD — the world is inverted */
+        this.vy  = -(Math.random() * (this.ash ? 0.4 : 0.65) + (this.ash ? 0.08 : 0.18));
+        this.r   = Math.random() * (this.ash ? 1.8 : 2.8) + 0.6;
         this.opa = Math.random() * 0.7 + 0.2;
         this.life = Math.random();
         this.decay = Math.random() * 0.0022 + 0.0008;
         this.wobble = Math.random() * Math.PI * 2;
-        this.wSpd   = (Math.random() - 0.5) * 0.025;
+        this.wSpd   = (Math.random() - 0.5) * (this.ash ? 0.04 : 0.025);
         this.boot   = false;
       }
       tick() {
         this.wobble += this.wSpd;
-        this.x += this.vx + Math.sin(this.wobble) * 0.35;
+        this.x += this.vx + Math.sin(this.wobble) * (this.ash ? 0.55 : 0.35);
         this.y += this.vy;
         this.life -= this.decay;
         if (this.y < -15 || this.life <= 0) this.reset();
@@ -924,18 +1182,25 @@
         if (a < 0.015) return;
         ctx.save();
         ctx.globalAlpha = a;
-        const g = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.r * 3.5);
-        g.addColorStop(0,   'rgba(220,50,20,0.9)');
-        g.addColorStop(0.45,'rgba(160,20,5,0.4)');
-        g.addColorStop(1,   'transparent');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.r * 3.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255,120,60,1)';
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
-        ctx.fill();
+        if (this.ash) {
+          ctx.fillStyle = 'rgba(150,120,120,0.85)';
+          ctx.beginPath();
+          ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const g = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.r * 3.5);
+          g.addColorStop(0,   'rgba(220,50,20,0.9)');
+          g.addColorStop(0.45,'rgba(160,20,5,0.4)');
+          g.addColorStop(1,   'transparent');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(this.x, this.y, this.r * 3.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255,120,60,1)';
+          ctx.beginPath();
+          ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
     }
@@ -950,6 +1215,157 @@
     tickParticles();
 
     /* =============================================
+       RED LIGHTNING SYSTEM
+    ============================================= */
+    let lightningTimer = null;
+
+    function buildBolt(originX) {
+      const w = window.innerWidth, h = window.innerHeight;
+      const targetY = h * (0.34 + Math.random() * 0.32);
+      let x = originX, y = 0;
+      const pts = [`${x.toFixed(0)},0`];
+      const branches = [];
+      while (y < targetY) {
+        y += 16 + Math.random() * 34;
+        x += (Math.random() - 0.5) * 92;
+        pts.push(`${x.toFixed(0)},${y.toFixed(0)}`);
+        /* occasional forked branch */
+        if (Math.random() < 0.22 && y < targetY * 0.85) {
+          let bx = x, by = y, bp = [`${bx.toFixed(0)},${by.toFixed(0)}`];
+          const blen = 2 + Math.floor(Math.random() * 3);
+          for (let i = 0; i < blen; i++) {
+            by += 14 + Math.random() * 26;
+            bx += (Math.random() - 0.5) * 70;
+            bp.push(`${bx.toFixed(0)},${by.toFixed(0)}`);
+          }
+          branches.push(bp);
+        }
+      }
+      const main = `M${pts.join(' L')}`;
+      const paths = [main, ...branches.map(b => `M${b.join(' L')}`)]
+        .map((d, i) =>
+          `<path d="${d}" fill="none" stroke="#ff5566"
+                 stroke-width="${i === 0 ? 2.4 : 1.3}" stroke-linecap="round"
+                 style="filter:drop-shadow(0 0 6px rgba(255,40,60,0.95)) drop-shadow(0 0 16px rgba(200,0,30,0.7))"/>` +
+          `<path d="${d}" fill="none" stroke="#ffe2e6"
+                 stroke-width="${i === 0 ? 1 : 0.6}" stroke-linecap="round" opacity="0.9"/>`
+        ).join('');
+      boltLayer.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      boltLayer.innerHTML = paths;
+    }
+
+    function strike() {
+      if (world !== 'ud' || !fxOn || reduceMotion) return;
+      buildBolt(window.innerWidth * (0.15 + Math.random() * 0.7));
+
+      boltLayer.classList.remove('on');
+      void boltLayer.offsetWidth;     /* restart animation */
+      boltLayer.classList.add('on');
+
+      body.classList.add('flash');
+      setTimeout(() => body.classList.remove('flash'), 480);
+      body.classList.add('shake');
+      setTimeout(() => body.classList.remove('shake'), 470);
+
+      thunder();
+    }
+
+    function scheduleLightning() {
+      clearTimeout(lightningTimer);
+      if (world !== 'ud' || !fxOn || reduceMotion) return;
+      const ms = 2600 + Math.random() * 5200;   // every ~3–8 s
+      lightningTimer = setTimeout(() => {
+        strike();
+        scheduleLightning();
+      }, ms);
+    }
+
+    function stopLightning() {
+      clearTimeout(lightningTimer);
+      lightningTimer = null;
+      body.classList.remove('flash', 'shake');
+      boltLayer.classList.remove('on');
+      boltLayer.innerHTML = '';
+    }
+
+    /* =============================================
+       AMBIENT AUDIO (synthesised — wind, hum, thunder)
+    ============================================= */
+    let audioCtx = null, audioNodes = null;
+
+    function initAudio() {
+      if (audioCtx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+
+      const master = audioCtx.createGain();
+      master.gain.value = 0.0001;
+      master.connect(audioCtx.destination);
+
+      /* 2-second white-noise buffer reused for wind + thunder */
+      const buf  = audioCtx.createBuffer(1, audioCtx.sampleRate * 2, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+
+      /* Wind: filtered noise with a slow gust LFO */
+      const wind = audioCtx.createBufferSource();
+      wind.buffer = buf; wind.loop = true;
+      const windFilt = audioCtx.createBiquadFilter();
+      windFilt.type = 'bandpass'; windFilt.frequency.value = 420; windFilt.Q.value = 0.7;
+      const windGain = audioCtx.createGain(); windGain.gain.value = 0.14;
+      const lfo = audioCtx.createOscillator(); lfo.frequency.value = 0.08;
+      const lfoGain = audioCtx.createGain(); lfoGain.gain.value = 0.09;
+      lfo.connect(lfoGain); lfoGain.connect(windGain.gain);
+      wind.connect(windFilt); windFilt.connect(windGain); windGain.connect(master);
+
+      /* Electrical hum: low sawtooth */
+      const hum = audioCtx.createOscillator();
+      hum.type = 'sawtooth'; hum.frequency.value = 60;
+      const humFilt = audioCtx.createBiquadFilter();
+      humFilt.type = 'lowpass'; humFilt.frequency.value = 170;
+      const humGain = audioCtx.createGain(); humGain.gain.value = 0.03;
+      hum.connect(humFilt); humFilt.connect(humGain); humGain.connect(master);
+
+      wind.start(); hum.start(); lfo.start();
+      audioNodes = { master, buf };
+    }
+
+    function thunder() {
+      if (!soundOn || !audioCtx || !audioNodes) return;
+      const t = audioCtx.currentTime + 0.25 + Math.random() * 0.4;
+      const src = audioCtx.createBufferSource(); src.buffer = audioNodes.buf;
+      const f = audioCtx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(360, t);
+      f.frequency.exponentialRampToValueAtTime(55, t + 1.3);
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.55, t + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.7);
+      src.connect(f); f.connect(g); g.connect(audioNodes.master);
+      src.start(t); src.stop(t + 1.9);
+    }
+
+    function updateAmbient() {
+      if (!audioCtx || !audioNodes) return;
+      const target = (soundOn && world === 'ud') ? 0.9 : 0.0001;
+      audioNodes.master.gain.setTargetAtTime(target, audioCtx.currentTime, 0.7);
+    }
+
+    function setSound(on) {
+      soundOn = on;
+      localStorage.setItem(KEY_SND, on);
+      if (on) {
+        initAudio();
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      }
+      updateAmbient();
+      btnSound.setAttribute('aria-pressed', on);
+      btnSound.querySelector('span').textContent = on ? '🔊' : '🔇';
+    }
+
+    /* =============================================
        WORLD TRANSITION
     ============================================= */
     function enterUpsideDown(instant) {
@@ -961,6 +1377,8 @@
         body.classList.add('ud');
         sporeAmt = 1;
         growVines();
+        scheduleLightning();
+        updateAmbient();
         updateUI();
         inTransit = false;
         savePrefs();
@@ -975,12 +1393,17 @@
         body.classList.add('ud');
         body.classList.remove('xin');
         growVines();
+        updateAmbient();
 
-        /* Ramp up spores */
+        /* Ramp up spores gradually (slow ~3–5s corruption) */
         const ramp = setInterval(() => {
-          sporeAmt = Math.min(1, sporeAmt + 0.04);
+          sporeAmt = Math.min(1, sporeAmt + 0.03);
           if (sporeAmt >= 1) clearInterval(ramp);
-        }, 60);
+        }, 70);
+
+        /* First strike soon after arrival, then schedule the storm */
+        setTimeout(strike, 900);
+        scheduleLightning();
 
         updateUI();
         inTransit = false;
@@ -993,7 +1416,9 @@
       inTransit = true;
       world = 'normal';
 
+      stopLightning();
       shrinkVines();
+      updateAmbient();
 
       /* Ramp down spores */
       const ramp = setInterval(() => {
@@ -1074,7 +1499,11 @@
       body.classList.toggle('no-fx', !fxOn);
       localStorage.setItem(KEY_FX, fxOn);
       btnFx.textContent = fxOn ? '✦ Effects' : '◌ Effects Off';
+      if (fxOn) scheduleLightning();
+      else stopLightning();
     });
+
+    btnSound.addEventListener('click', () => setSound(!soundOn));
 
     /* Respect system reduced-motion */
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -1087,6 +1516,17 @@
        INIT
     ============================================= */
     buildVines();
+
+    /* Reflect persisted sound choice; browsers require a gesture to start
+       audio, so defer the actual AudioContext until the first interaction. */
+    if (soundOn) {
+      btnSound.setAttribute('aria-pressed', 'true');
+      btnSound.querySelector('span').textContent = '🔊';
+      const kick = () => { setSound(true); window.removeEventListener('pointerdown', kick);
+                           window.removeEventListener('keydown', kick); };
+      window.addEventListener('pointerdown', kick, { once: false });
+      window.addEventListener('keydown', kick, { once: false });
+    }
 
     const savedWorld = localStorage.getItem(KEY_WORLD);
     if (savedWorld === 'ud') {
