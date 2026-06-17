@@ -3660,12 +3660,16 @@ function saveMultiPredictions() {
 
 /* ── SMART LEADERBOARD ── */
 function getSmartScore(uid) {
-  const ps = getUserStats(uid);
+  // Part 7: prediction accuracy must count every slot independently.
+  // getMultiPredStats iterates each of the up-to-3 slots per match, so
+  // mp.acc = correct_slots / total_slots × 100.  Using it instead of
+  // getUserStats().outRate (match-level) means all 3 predictions and
+  // all 3 bets affect the score independently.
+  const mp = getMultiPredStats(uid);
   const bs = getBettingStats(uid);
-  // Smart Score = Prediction Accuracy % + ROI % + (Profit / 10 capped at 50)
-  const predAcc = ps.outRate || 0;
-  const roi = bs.roi || 0;
-  const profitScore = Math.min(Math.max(bs.totalProfit, -50), 50) * 1;
+  const predAcc     = mp.acc || 0;                                  // per-slot accuracy %
+  const roi         = bs.roi || 0;                                  // already multi-bet
+  const profitScore = Math.min(Math.max(bs.totalProfit, -50), 50);  // capped ±50
   return parseFloat((predAcc + roi + profitScore).toFixed(2));
 }
 
@@ -3676,8 +3680,9 @@ function renderSmartLeaderboard() {
   const scores = db.users.map(u => {
     const ps = getUserStats(u.id);
     const bs = getBettingStats(u.id);
+    const mp = getMultiPredStats(u.id);   // per-slot; all 3 predictions count
     const ss = getSmartScore(u.id);
-    return { u, ps, bs, ss };
+    return { u, ps, bs, mp, ss };
   }).sort((a, b) => b.ss - a.ss);
 
   const maxSS = scores[0]?.ss || 1;
@@ -3685,7 +3690,7 @@ function renderSmartLeaderboard() {
   el.innerHTML = `
     <div class="smart-lb-card">
       <div class="smart-lb-title">⚡ Combined Smart Leaderboard</div>
-      <div class="smart-lb-sub">Smart Score = Prediction Accuracy % + ROI % + Profit Score (max ±50)</div>
+      <div class="smart-lb-sub">Smart Score = Per-Slot Prediction Accuracy % + ROI % + Profit Score (max ±50) &nbsp;·&nbsp; all 3 predictions &amp; bets count independently</div>
       <div class="table-wrap">
         <table>
           <thead><tr>
@@ -3693,17 +3698,17 @@ function renderSmartLeaderboard() {
             <th>Pred Acc %</th><th>ROI %</th><th>Profit</th><th>Pred Points</th>
           </tr></thead>
           <tbody>
-            ${scores.map(({ u, ps, bs, ss }, i) => `<tr>
+            ${scores.map(({ u, bs, mp, ss }, i) => `<tr>
               <td><span class="rank-badge rank-${i<3?i+1:'other'}">${i+1}</span></td>
               <td><strong>${escHtml(u.name)}</strong></td>
               <td>
                 <div style="font-family:var(--font-display);font-size:18px;color:var(--accent)">${ss.toFixed(1)}</div>
                 <div class="smart-score-bar"><div class="smart-score-fill" style="width:${Math.max(0,ss/Math.max(maxSS,1)*100).toFixed(0)}%"></div></div>
               </td>
-              <td style="color:var(--win)">${pct(ps.outRate)}</td>
+              <td class="${mp.acc>=50?'text-win':mp.acc>0?'text-loss':''}">${pct(mp.acc)}</td>
               <td class="${bs.roi>=0?'text-win':'text-loss'}">${pct(bs.roi)}</td>
               <td class="${bs.totalProfit>=0?'text-win':'text-loss'}">${bs.totalProfit>=0?'+':''}$${bs.totalProfit.toFixed(2)}</td>
-              <td style="color:var(--gold);font-family:var(--font-display);font-size:18px">${ps.points}</td>
+              <td style="color:var(--gold);font-family:var(--font-display);font-size:18px">${mp.points}</td>
             </tr>`).join('')}
           </tbody>
         </table>
