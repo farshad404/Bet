@@ -13,8 +13,11 @@
 
   <!-- Application Styles -->
   <link rel="stylesheet" href="../style.css"/>
+  <!-- PART 1 — Authentication / Roles / Privacy styles -->
+  <link rel="stylesheet" href="auth.css"/>
 </head>
-<body>
+<!-- PART 1 — start gated (auth-locked); init() unlocks for a valid session -->
+<body class="auth-locked">
 
 <!-- ==========================================
      NAVIGATION
@@ -35,6 +38,8 @@
     <button class="nav-tab" onclick="showPage('data')">Data</button>
   </div>
   <div class="nav-actions">
+    <!-- PART 1 — account chip (role badge + logout); filled by auth.js -->
+    <div class="auth-nav" id="authNav"></div>
     <button class="theme-btn" onclick="toggleTheme()" title="Toggle Theme" id="themeBtn">🌙</button>
     <button class="hamburger" id="hamburger" onclick="toggleMobileNav()">
       <span></span><span></span><span></span>
@@ -64,8 +69,8 @@
     <div class="flex flex-between mb-20 flex-wrap gap-12">
       <div class="flex gap-8 flex-wrap" id="seasonBadges"></div>
       <div class="flex gap-8">
-        <button class="btn btn-sm btn-secondary" onclick="openModal('addSeasonModal')">+ Season</button>
-        <button class="btn btn-sm btn-primary" onclick="openModal('addMatchModal')">+ Match</button>
+        <button class="btn btn-sm btn-secondary admin-only" onclick="openModal('addSeasonModal')">+ Season</button>
+        <button class="btn btn-sm btn-primary admin-only" onclick="openModal('addMatchModal')">+ Match</button>
       </div>
     </div>
 
@@ -107,7 +112,7 @@
           <option value="">All Seasons</option>
         </select>
       </div>
-      <button class="btn btn-primary" onclick="openModal('addMatchModal')">⚽ Add Match</button>
+      <button class="btn btn-primary admin-only" onclick="openModal('addMatchModal')">⚽ Add Match</button>
     </div>
     <div class="matches-grid" id="matchesGrid"></div>
   </div>
@@ -285,7 +290,7 @@
     </div>
 
     <!-- Admin controls -->
-    <div class="flex flex-between mb-20 flex-wrap gap-12">
+    <div class="flex flex-between mb-20 flex-wrap gap-12 admin-only">
       <div class="flex gap-8 flex-wrap">
         <button class="btn btn-sm btn-primary" onclick="openModal('walletAdminModal')">⚙️ Edit Balance</button>
         <button class="btn btn-sm btn-warning" onclick="confirmResetWallets()">↺ Reset All to $100</button>
@@ -377,7 +382,7 @@
         </div>
         <button class="btn btn-warning" onclick="restoreBackup()">Restore</button>
       </div>
-      <div class="data-card" style="border-color:rgba(255,82,82,0.2)">
+      <div class="data-card admin-only" style="border-color:rgba(255,82,82,0.2)">
         <div class="data-icon">🗑️</div>
         <div class="data-info">
           <div class="data-title">Reset All Data</div>
@@ -795,7 +800,81 @@
   </div>
 </div>
 
+<!-- ==========================================
+     PART 1 — AUTHENTICATION SCREEN (betting subdomain only)
+     ========================================== -->
+<div class="auth-screen open" id="authScreen">
+  <!-- animated ambient background -->
+  <div class="auth-bg">
+    <span class="auth-orb auth-orb-1"></span>
+    <span class="auth-orb auth-orb-2"></span>
+    <span class="auth-orb auth-orb-3"></span>
+  </div>
+
+  <button class="auth-theme-btn" id="authThemeBtn" onclick="authToggleTheme()" title="Toggle Dark / Upside Down">🌙</button>
+
+  <div class="auth-card glass" id="authCard">
+    <div class="auth-brand">
+      <div class="auth-logo"><span>⚽</span></div>
+      <div class="auth-brand-name">FootballIQ</div>
+      <div class="auth-brand-sub">Prediction League · Members Area</div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="authTabLogin" onclick="authSwitchTab('login')">Log In</button>
+      <button class="auth-tab" id="authTabSignup" onclick="authSwitchTab('signup')">Sign Up</button>
+      <span class="auth-tab-indicator" id="authTabIndicator"></span>
+    </div>
+
+    <!-- LOGIN FORM -->
+    <form class="auth-form active" id="authLoginForm" onsubmit="authLogin(event)" autocomplete="off">
+      <div class="auth-field">
+        <label class="auth-label" for="authLoginUser">Username</label>
+        <input class="auth-input" id="authLoginUser" type="text" placeholder="your_username" autocomplete="off" required>
+      </div>
+      <div class="auth-field">
+        <label class="auth-label" for="authLoginPass">Password</label>
+        <input class="auth-input" id="authLoginPass" type="password" placeholder="••••••••" autocomplete="off" required>
+      </div>
+      <div class="auth-error" id="authLoginError"></div>
+      <button class="auth-submit" type="submit">
+        <span class="auth-submit-label">Enter</span>
+        <span class="auth-spinner" aria-hidden="true"></span>
+      </button>
+      <div class="auth-switch-hint">New here? <a onclick="authSwitchTab('signup')">Create an account</a></div>
+    </form>
+
+    <!-- SIGNUP FORM -->
+    <form class="auth-form" id="authSignupForm" onsubmit="authSignup(event)" autocomplete="off">
+      <div class="auth-field">
+        <label class="auth-label" for="authSignupName">Full Name</label>
+        <input class="auth-input" id="authSignupName" type="text" placeholder="Jane Doe" autocomplete="off" required>
+      </div>
+      <div class="auth-field">
+        <label class="auth-label" for="authSignupUser">Username</label>
+        <input class="auth-input" id="authSignupUser" type="text" placeholder="pick a unique handle" autocomplete="off" required>
+      </div>
+      <div class="auth-field">
+        <label class="auth-label" for="authSignupPass">Password</label>
+        <input class="auth-input" id="authSignupPass" type="password" placeholder="choose a strong password" autocomplete="new-password" required>
+      </div>
+      <div class="auth-warning">
+        ⚠️ Password recovery is not available. Please store your password safely.
+      </div>
+      <div class="auth-error" id="authSignupError"></div>
+      <button class="auth-submit" type="submit">
+        <span class="auth-submit-label">Create Account</span>
+        <span class="auth-spinner" aria-hidden="true"></span>
+      </button>
+      <div class="auth-switch-hint">Already a member? <a onclick="authSwitchTab('login')">Log in</a></div>
+    </form>
+  </div>
+</div>
+
 <!-- Application Script -->
 <script src="../app.js"></script>
+<!-- PART 1 — Authentication / Roles / Privacy logic (loads after app.js) -->
+<script src="auth.js"></script>
 </body>
 </html>
