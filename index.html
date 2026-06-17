@@ -176,6 +176,7 @@
       <div class="page-title">USERS</div>
       <div class="page-subtitle">Player profiles and statistics</div>
     </div>
+    <div id="usersPageActions" class="mb-16"></div>
     <div class="users-grid" id="usersGrid"></div>
 
     <!-- User Profile Section -->
@@ -746,6 +747,53 @@
 
 <!-- User Profile View is inline in page -->
 
+<!-- User Manage Modal (Add / Edit) -->
+<div class="modal-overlay" id="userManageModal">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-header">
+      <div class="modal-title" id="umModalTitle">ADD USER</div>
+      <button class="modal-close" onclick="closeModal('userManageModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="umUserId">
+      <label class="form-label">Player Name</label>
+      <input type="text" id="umUserNameInput" class="form-input" placeholder="Enter player name..." maxlength="40"
+        onkeydown="if(event.key==='Enter')saveUserManage()">
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('userManageModal')">Cancel</button>
+      <button class="btn btn-primary" id="umSaveBtn" onclick="saveUserManage()">+ Add User</button>
+    </div>
+  </div>
+</div>
+
+<!-- User Delete Modal -->
+<div class="modal-overlay" id="userDeleteModal">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header">
+      <div class="modal-title">DELETE USER</div>
+      <button class="modal-close" onclick="closeModal('userDeleteModal')">✕</button>
+    </div>
+    <div class="modal-body text-center">
+      <input type="hidden" id="udUserId">
+      <div style="font-size:36px;margin-bottom:12px">🗑️</div>
+      <div style="font-size:15px;font-weight:600;margin-bottom:6px">Delete <span id="udUserName"></span>?</div>
+      <div style="font-size:13px;color:var(--text-muted);margin-bottom:20px">Choose what to remove:</div>
+      <div class="flex gap-12" style="flex-direction:column">
+        <button class="btn btn-secondary" style="text-align:left;padding:12px 16px"
+          onclick="_doDeleteUser(document.getElementById('udUserId').value,false)">
+          <div style="font-weight:600">Remove Account Only</div>
+          <div style="font-size:11px;opacity:.65;margin-top:2px">Keeps all predictions &amp; bets intact</div>
+        </button>
+        <button class="btn btn-danger" style="text-align:left;padding:12px 16px"
+          onclick="_doDeleteUser(document.getElementById('udUserId').value,true)">
+          <div style="font-weight:600">Delete Account &amp; All Data</div>
+          <div style="font-size:11px;opacity:.65;margin-top:2px">Removes predictions, bets &amp; wallet history</div>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- Application Script -->
 <script src="app.js"></script>

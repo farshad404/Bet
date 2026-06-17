@@ -60,8 +60,10 @@ function load() {
       }
     }
     if (!d.users || d.users.length === 0) d.users = defaultData().users;
-    // ensure 16 users
-    while (d.users.length < 16) d.users.push({ id:'u'+d.users.length, name:'Player '+(d.users.length+1), balance:100, initialBalance:100 });
+    // ensure 16 users only when admin hasn't taken over user management
+    if (!d.userManagement) {
+      while (d.users.length < 16) d.users.push({ id:'u'+d.users.length, name:'Player '+(d.users.length+1), balance:100, initialBalance:100 });
+    }
     // migrate: add wallet fields to any user missing them
     d.users.forEach(u => {
       if (u.balance === undefined) u.balance = 100;
@@ -776,9 +778,103 @@ function savePrediction() {
 }
 
 // ==========================================
+// USER MANAGEMENT
+// ==========================================
+function generateUserId() {
+  const ids = new Set(db.users.map(u => u.id));
+  let n = 0;
+  while (ids.has('u' + n)) n++;
+  return 'u' + n;
+}
+
+function getActiveUserCount() {
+  return db.users.filter(u => {
+    for (const mid in db.predictions) {
+      if ((db.predictions[mid][u.id] || []).length > 0) return true;
+    }
+    for (const mid in (db.bets || {})) {
+      if ((db.bets[mid][u.id] || []).length > 0) return true;
+    }
+    return false;
+  }).length;
+}
+
+function openAddUserModal() {
+  document.getElementById('umModalTitle').textContent = 'ADD USER';
+  document.getElementById('umUserNameInput').value = '';
+  document.getElementById('umUserId').value = '';
+  document.getElementById('umSaveBtn').textContent = '+ Add User';
+  openModal('userManageModal');
+  setTimeout(() => document.getElementById('umUserNameInput').focus(), 100);
+}
+
+function openEditUserModal(uid) {
+  const user = db.users.find(u => u.id === uid);
+  if (!user) return;
+  document.getElementById('umModalTitle').textContent = 'EDIT USER';
+  document.getElementById('umUserNameInput').value = user.name;
+  document.getElementById('umUserId').value = uid;
+  document.getElementById('umSaveBtn').textContent = '💾 Save Changes';
+  openModal('userManageModal');
+  setTimeout(() => document.getElementById('umUserNameInput').focus(), 100);
+}
+
+function saveUserManage() {
+  const name = document.getElementById('umUserNameInput').value.trim();
+  if (!name) return;
+  const uid = document.getElementById('umUserId').value;
+  if (uid) {
+    const user = db.users.find(u => u.id === uid);
+    if (user) user.name = name;
+  } else {
+    const newId = generateUserId();
+    db.users.push({ id: newId, name, balance: 100, initialBalance: 100 });
+    db.userManagement = true;
+  }
+  save();
+  closeModal('userManageModal');
+  renderUsers();
+}
+
+function openDeleteUserModal(uid) {
+  const user = db.users.find(u => u.id === uid);
+  if (!user) return;
+  document.getElementById('udUserName').textContent = user.name;
+  document.getElementById('udUserId').value = uid;
+  openModal('userDeleteModal');
+}
+
+function _doDeleteUser(uid, withData) {
+  if (withData) {
+    for (const mid in db.predictions) {
+      delete db.predictions[mid][uid];
+    }
+    for (const mid in (db.bets || {})) {
+      delete db.bets[mid][uid];
+    }
+  }
+  db.users = db.users.filter(u => u.id !== uid);
+  db.userManagement = true;
+  save();
+  closeModal('userDeleteModal');
+  renderUsers();
+}
+
+// ==========================================
 // USERS PAGE
 // ==========================================
 function renderUsers() {
+  const total = db.users.length;
+  const active = getActiveUserCount();
+  document.getElementById('usersPageActions').innerHTML =
+    `<div class="users-stats-bar">
+      <div class="users-stats-bar-info">
+        <span class="users-stat-chip">👥 Total: <strong>${total}</strong></span>
+        <span class="users-stat-chip">✅ Active: <strong>${active}</strong></span>
+      </div>
+      <button class="btn btn-primary" style="padding:6px 16px;font-size:13px" onclick="openAddUserModal()">+ Add User</button>
+    </div>`;
+
   const allStats = getAllUserStats();
   const sorted = [...allStats].sort((a,b)=>b.stats.outRate-a.stats.outRate);
   const bestId = sorted[0]?.user.id;
@@ -803,6 +899,10 @@ function renderUsers() {
         <div class="user-stat-mini"><div class="user-stat-mini-val" style="color:var(--gold)">${stats.exactWins}</div><div class="user-stat-mini-lbl">Exact</div></div>
         <div class="user-stat-mini"><div class="user-stat-mini-val" style="color:var(--accent2)">${stats.points}</div><div class="user-stat-mini-lbl">Pts</div></div>
         <div class="user-stat-mini"><div class="user-stat-mini-val text-accent">$${(user.balance??100).toFixed(0)}</div><div class="user-stat-mini-lbl">Wallet</div></div>
+      </div>
+      <div class="user-card-actions" onclick="event.stopPropagation()">
+        <button class="btn-user-edit" onclick="openEditUserModal('${user.id}')">✏️ Edit</button>
+        <button class="btn-user-delete" onclick="openDeleteUserModal('${user.id}')">🗑️ Delete</button>
       </div>
     </div>`;
   }).join('');
