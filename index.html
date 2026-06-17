@@ -750,18 +750,22 @@
       pointer-events: none; z-index: 250;
       opacity: 0;
       mix-blend-mode: screen;
-      background: radial-gradient(ellipse at 50% 0%,
-        rgba(255,90,100,0.6) 0%,
-        rgba(190,0,35,0.28) 38%,
-        transparent 76%);
+      will-change: opacity;
+      /* --flash-grad / --flash-x set per strike for colour + position */
+      background: var(--flash-grad, radial-gradient(ellipse at 50% -8%,
+        rgba(255,90,100,0.6) 0%, rgba(190,0,35,0.28) 38%, transparent 76%));
     }
-    body.flash .lightning-flash { animation: flashHit 0.5s ease-out; }
+    /* Intensity (--flash-i) and duration (--flash-d) vary per strike so some
+       flashes are a subtle flicker and others a powerful, lingering blaze. */
+    body.flash .lightning-flash {
+      animation: flashHit var(--flash-d, 0.5s) ease-out;
+    }
     @keyframes flashHit {
       0%   { opacity: 0; }
-      6%   { opacity: 1; }
-      14%  { opacity: 0.25; }
-      24%  { opacity: 0.9; }
-      45%  { opacity: 0; }
+      5%   { opacity: calc(var(--flash-i, 0.7) * 1); }
+      13%  { opacity: calc(var(--flash-i, 0.7) * 0.28); }
+      22%  { opacity: calc(var(--flash-i, 0.7) * 0.92); }
+      40%  { opacity: calc(var(--flash-i, 0.7) * 0.4); }
       100% { opacity: 0; }
     }
 
@@ -769,15 +773,59 @@
       position: fixed; inset: 0;
       pointer-events: none; z-index: 251;
       opacity: 0;
+      will-change: opacity;
     }
-    #boltLayer.on { animation: boltFlash 0.46s ease-out; }
+    #boltLayer.on { animation: boltFlash var(--flash-d, 0.46s) ease-out; }
     @keyframes boltFlash {
       0%   { opacity: 0; }
-      8%   { opacity: 1; }
-      22%  { opacity: 0.35; }
-      32%  { opacity: 0.95; }
+      7%   { opacity: calc(var(--flash-i, 0.8) * 1); }
+      20%  { opacity: calc(var(--flash-i, 0.8) * 0.32); }
+      30%  { opacity: calc(var(--flash-i, 0.8) * 0.95); }
       55%  { opacity: 0; }
       100% { opacity: 0; }
+    }
+
+    /* =============================================
+       ENVIRONMENT REACTS TO LIGHTNING
+       Each reaction is a one-shot animation synced to the strike
+       duration (--flash-d). They rise sharply, then ease back to the
+       element's resting state — no transition clobbering, GPU-friendly.
+    ============================================= */
+    body.flash .sky-glow    { animation: flashSky   var(--flash-d, 0.5s) ease-out; }
+    body.flash #sporeCanvas { animation: flashSpore var(--flash-d, 0.5s) ease-out; }
+    body.flash .vine-wrap,
+    body.flash .vine-front  { animation: flashVine  var(--flash-d, 0.5s) ease-out; }
+    body.flash .feat-card   { animation: flashCard  var(--flash-d, 0.5s) ease-out; }
+    body.flash .logo-mark   { animation: flashLogo  var(--flash-d, 0.5s) ease-out; }
+    body.flash .btn-world,
+    body.flash .btn-fx,
+    body.flash .ctrl-auto   { animation: flashUI    var(--flash-d, 0.5s) ease-out; }
+
+    @keyframes flashSky {
+      0%,100% { filter: none; }
+      11%     { filter: brightness(2.5) saturate(1.3); }
+    }
+    @keyframes flashSpore {
+      0%,100% { filter: none; }
+      11%     { filter: brightness(1.9) drop-shadow(0 0 4px rgba(255,60,80,0.6)); }
+    }
+    @keyframes flashVine {
+      0%,100% { filter: none; }
+      11%     { filter: brightness(1.6) drop-shadow(0 0 8px rgba(255,40,60,0.85)); }
+    }
+    @keyframes flashLogo {
+      0%,100% { filter: none; }
+      11%     { filter: brightness(1.5) saturate(1.2); }
+    }
+    @keyframes flashUI {
+      0%,100% { filter: none; }
+      11%     { filter: brightness(1.35); }
+    }
+    @keyframes flashCard {
+      0%,100% { box-shadow: var(--card-shadow); }
+      11%     { box-shadow: var(--card-shadow),
+                            0 0 48px rgba(255,40,60,0.45),
+                            inset 0 0 34px rgba(255,40,60,0.16); }
     }
 
     /* =============================================
@@ -905,10 +953,6 @@
       <input type="checkbox" id="chkAuto" aria-label="Enable auto-transition to Upside Down"/>
       <span>Auto-transition</span>
     </label>
-    <button class="ctrl-auto" id="btnSound" type="button"
-            aria-pressed="false" aria-label="Toggle ambient sound" style="cursor:pointer">
-      <span aria-hidden="true">🔇</span><span>Ambient Sound</span>
-    </button>
   </div>
 
   <!-- ── MAIN HUB CONTENT ───────────────────────── -->
@@ -970,13 +1014,11 @@
     const KEY_WORLD  = 'piq_world';
     const KEY_AUTO   = 'piq_auto';
     const KEY_FX     = 'piq_fx';
-    const KEY_SND    = 'piq_snd';
 
     let world      = 'normal';   // 'normal' | 'ud'
     let inTransit  = false;
     let autoOn     = localStorage.getItem(KEY_AUTO) !== 'false';
     let fxOn       = localStorage.getItem(KEY_FX)   !== 'false';
-    let soundOn    = localStorage.getItem(KEY_SND)  === 'true';
     let autoTimer  = null;
     let sporeRAF   = null;
     let sporeAmt   = 0;          // 0 → 1 particle opacity
@@ -989,7 +1031,6 @@
     const worldLbl  = document.getElementById('worldLabel');
     const chkAuto   = document.getElementById('chkAuto');
     const btnFx     = document.getElementById('btnFx');
-    const btnSound  = document.getElementById('btnSound');
     const boltLayer = document.getElementById('boltLayer');
 
     document.getElementById('yr').textContent = new Date().getFullYear();
@@ -1218,62 +1259,139 @@
        RED LIGHTNING SYSTEM
     ============================================= */
     let lightningTimer = null;
+    let flashOffTimer  = null;
+    let shakeOffTimer  = null;
 
-    function buildBolt(originX) {
+    /* Flash colour variants — red is primary; crimson + orange-red mix in */
+    const FLASH_GRADS = {
+      red: 'radial-gradient(ellipse at var(--flash-x,50%) -8%,' +
+             'rgba(255,90,100,0.78) 0%, rgba(190,0,35,0.30) 38%, transparent 76%),' +
+           'linear-gradient(rgba(150,20,30,0.16), rgba(70,0,15,0.09))',
+      crimson: 'radial-gradient(ellipse at var(--flash-x,50%) -8%,' +
+             'rgba(200,10,45,0.82) 0%, rgba(110,0,25,0.32) 40%, transparent 75%),' +
+           'linear-gradient(rgba(95,0,20,0.20), rgba(40,0,10,0.11))',
+      orange: 'radial-gradient(ellipse at var(--flash-x,50%) -8%,' +
+             'rgba(255,150,70,0.74) 0%, rgba(215,60,12,0.30) 40%, transparent 76%),' +
+           'linear-gradient(rgba(160,60,20,0.16), rgba(80,20,0,0.09))'
+    };
+    const BOLT_COLORS = {
+      red:     { core: '#ff5566', inner: '#ffe2e6', glow: 'rgba(255,40,60,0.95)',  glow2: 'rgba(200,0,30,0.7)'  },
+      crimson: { core: '#c8102e', inner: '#ffd2da', glow: 'rgba(200,0,40,0.95)',   glow2: 'rgba(120,0,25,0.7)'  },
+      orange:  { core: '#ff7a33', inner: '#ffe8c4', glow: 'rgba(255,120,40,0.95)', glow2: 'rgba(220,60,10,0.7)' }
+    };
+
+    function buildBolt(originX, power, variant) {
       const w = window.innerWidth, h = window.innerHeight;
-      const targetY = h * (0.34 + Math.random() * 0.32);
+      const targetY = h * (0.32 + Math.random() * 0.36);
+      const c = BOLT_COLORS[variant] || BOLT_COLORS.red;
+      const coreW = 1.3 + power * 2.4;
       let x = originX, y = 0;
       const pts = [`${x.toFixed(0)},0`];
       const branches = [];
+      const branchP = 0.12 + power * 0.20;     // stronger bolts fork more
       while (y < targetY) {
-        y += 16 + Math.random() * 34;
-        x += (Math.random() - 0.5) * 92;
+        y += 15 + Math.random() * 34;
+        x += (Math.random() - 0.5) * (78 + power * 40);
         pts.push(`${x.toFixed(0)},${y.toFixed(0)}`);
-        /* occasional forked branch */
-        if (Math.random() < 0.22 && y < targetY * 0.85) {
+        if (Math.random() < branchP && y < targetY * 0.85) {
           let bx = x, by = y, bp = [`${bx.toFixed(0)},${by.toFixed(0)}`];
           const blen = 2 + Math.floor(Math.random() * 3);
           for (let i = 0; i < blen; i++) {
             by += 14 + Math.random() * 26;
-            bx += (Math.random() - 0.5) * 70;
+            bx += (Math.random() - 0.5) * 72;
             bp.push(`${bx.toFixed(0)},${by.toFixed(0)}`);
           }
           branches.push(bp);
         }
       }
       const main = `M${pts.join(' L')}`;
+      const glow = `drop-shadow(0 0 ${(5 + power * 7).toFixed(0)}px ${c.glow}) ` +
+                   `drop-shadow(0 0 ${(14 + power * 14).toFixed(0)}px ${c.glow2})`;
       const paths = [main, ...branches.map(b => `M${b.join(' L')}`)]
         .map((d, i) =>
-          `<path d="${d}" fill="none" stroke="#ff5566"
-                 stroke-width="${i === 0 ? 2.4 : 1.3}" stroke-linecap="round"
-                 style="filter:drop-shadow(0 0 6px rgba(255,40,60,0.95)) drop-shadow(0 0 16px rgba(200,0,30,0.7))"/>` +
-          `<path d="${d}" fill="none" stroke="#ffe2e6"
-                 stroke-width="${i === 0 ? 1 : 0.6}" stroke-linecap="round" opacity="0.9"/>`
+          `<path d="${d}" fill="none" stroke="${c.core}"
+                 stroke-width="${(i === 0 ? coreW : coreW * 0.5).toFixed(1)}" stroke-linecap="round"
+                 style="filter:${glow}"/>` +
+          `<path d="${d}" fill="none" stroke="${c.inner}"
+                 stroke-width="${(i === 0 ? coreW * 0.42 : coreW * 0.25).toFixed(1)}"
+                 stroke-linecap="round" opacity="0.9"/>`
         ).join('');
       boltLayer.setAttribute('viewBox', `0 0 ${w} ${h}`);
       boltLayer.innerHTML = paths;
     }
 
+    /* Fire a single strike. power 0..1 controls intensity, brightness,
+       duration, fork density, shake and whether a bolt is drawn. */
+    function fireStrike(power) {
+      if (world !== 'ud' || !fxOn || reduceMotion) return;
+      const w = window.innerWidth;
+      const originX = w * (0.1 + Math.random() * 0.8);
+
+      /* colour variant: mostly red, occasionally crimson / orange-red */
+      const r = Math.random();
+      const variant = r > 0.86 ? 'orange' : (r > 0.7 ? 'crimson' : 'red');
+
+      /* faint sheet lightning sometimes has no visible bolt */
+      const drawBolt = power > 0.4 || Math.random() > 0.55;
+      if (drawBolt) buildBolt(originX, power, variant);
+      else boltLayer.innerHTML = '';
+
+      const intensity = Math.min(1, 0.32 + power * 0.72);
+      const dur = (0.30 + power * 0.55).toFixed(2);   // 0.30–0.85s
+
+      body.style.setProperty('--flash-grad', FLASH_GRADS[variant]);
+      body.style.setProperty('--flash-x', (originX / w * 100).toFixed(1) + '%');
+      body.style.setProperty('--flash-i', intensity.toFixed(2));
+      body.style.setProperty('--flash-d', dur + 's');
+
+      /* restart flash + bolt animations */
+      body.classList.remove('flash');
+      void body.offsetWidth;
+      body.classList.add('flash');
+      if (drawBolt) {
+        boltLayer.classList.remove('on');
+        void boltLayer.offsetWidth;
+        boltLayer.classList.add('on');
+      }
+
+      clearTimeout(flashOffTimer);
+      flashOffTimer = setTimeout(() => body.classList.remove('flash'),
+                                 parseFloat(dur) * 1000 + 80);
+
+      /* only the more powerful strikes shake the camera */
+      if (power > 0.55) {
+        body.classList.add('shake');
+        clearTimeout(shakeOffTimer);
+        shakeOffTimer = setTimeout(() => body.classList.remove('shake'), 470);
+      }
+    }
+
+    /* Top-level strike: sometimes a single bolt, sometimes a rapid burst */
     function strike() {
       if (world !== 'ud' || !fxOn || reduceMotion) return;
-      buildBolt(window.innerWidth * (0.15 + Math.random() * 0.7));
 
-      boltLayer.classList.remove('on');
-      void boltLayer.offsetWidth;     /* restart animation */
-      boltLayer.classList.add('on');
-
-      body.classList.add('flash');
-      setTimeout(() => body.classList.remove('flash'), 480);
-      body.classList.add('shake');
-      setTimeout(() => body.classList.remove('shake'), 470);
-
-      thunder();
+      if (Math.random() < 0.2) {
+        /* burst: 2–4 strikes in quick succession */
+        const n = 2 + Math.floor(Math.random() * 3);
+        let delay = 0;
+        for (let i = 0; i < n; i++) {
+          const p = 0.35 + Math.random() * 0.6;
+          setTimeout(() => fireStrike(p), delay);
+          delay += 60 + Math.random() * 170;
+        }
+      } else {
+        /* single strike — ~40% subtle, otherwise powerful */
+        const p = Math.random() < 0.4
+          ? 0.18 + Math.random() * 0.30      // subtle flicker
+          : 0.55 + Math.random() * 0.45;     // powerful strike
+        fireStrike(p);
+      }
     }
 
     function scheduleLightning() {
       clearTimeout(lightningTimer);
       if (world !== 'ud' || !fxOn || reduceMotion) return;
-      const ms = 2600 + Math.random() * 5200;   // every ~3–8 s
+      const ms = 2000 + Math.random() * 6000;   // every 2–8 s
       lightningTimer = setTimeout(() => {
         strike();
         scheduleLightning();
@@ -1282,87 +1400,12 @@
 
     function stopLightning() {
       clearTimeout(lightningTimer);
+      clearTimeout(flashOffTimer);
+      clearTimeout(shakeOffTimer);
       lightningTimer = null;
       body.classList.remove('flash', 'shake');
       boltLayer.classList.remove('on');
       boltLayer.innerHTML = '';
-    }
-
-    /* =============================================
-       AMBIENT AUDIO (synthesised — wind, hum, thunder)
-    ============================================= */
-    let audioCtx = null, audioNodes = null;
-
-    function initAudio() {
-      if (audioCtx) return;
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      audioCtx = new AC();
-
-      const master = audioCtx.createGain();
-      master.gain.value = 0.0001;
-      master.connect(audioCtx.destination);
-
-      /* 2-second white-noise buffer reused for wind + thunder */
-      const buf  = audioCtx.createBuffer(1, audioCtx.sampleRate * 2, audioCtx.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-
-      /* Wind: filtered noise with a slow gust LFO */
-      const wind = audioCtx.createBufferSource();
-      wind.buffer = buf; wind.loop = true;
-      const windFilt = audioCtx.createBiquadFilter();
-      windFilt.type = 'bandpass'; windFilt.frequency.value = 420; windFilt.Q.value = 0.7;
-      const windGain = audioCtx.createGain(); windGain.gain.value = 0.14;
-      const lfo = audioCtx.createOscillator(); lfo.frequency.value = 0.08;
-      const lfoGain = audioCtx.createGain(); lfoGain.gain.value = 0.09;
-      lfo.connect(lfoGain); lfoGain.connect(windGain.gain);
-      wind.connect(windFilt); windFilt.connect(windGain); windGain.connect(master);
-
-      /* Electrical hum: low sawtooth */
-      const hum = audioCtx.createOscillator();
-      hum.type = 'sawtooth'; hum.frequency.value = 60;
-      const humFilt = audioCtx.createBiquadFilter();
-      humFilt.type = 'lowpass'; humFilt.frequency.value = 170;
-      const humGain = audioCtx.createGain(); humGain.gain.value = 0.03;
-      hum.connect(humFilt); humFilt.connect(humGain); humGain.connect(master);
-
-      wind.start(); hum.start(); lfo.start();
-      audioNodes = { master, buf };
-    }
-
-    function thunder() {
-      if (!soundOn || !audioCtx || !audioNodes) return;
-      const t = audioCtx.currentTime + 0.25 + Math.random() * 0.4;
-      const src = audioCtx.createBufferSource(); src.buffer = audioNodes.buf;
-      const f = audioCtx.createBiquadFilter();
-      f.type = 'lowpass';
-      f.frequency.setValueAtTime(360, t);
-      f.frequency.exponentialRampToValueAtTime(55, t + 1.3);
-      const g = audioCtx.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.55, t + 0.06);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.7);
-      src.connect(f); f.connect(g); g.connect(audioNodes.master);
-      src.start(t); src.stop(t + 1.9);
-    }
-
-    function updateAmbient() {
-      if (!audioCtx || !audioNodes) return;
-      const target = (soundOn && world === 'ud') ? 0.9 : 0.0001;
-      audioNodes.master.gain.setTargetAtTime(target, audioCtx.currentTime, 0.7);
-    }
-
-    function setSound(on) {
-      soundOn = on;
-      localStorage.setItem(KEY_SND, on);
-      if (on) {
-        initAudio();
-        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-      }
-      updateAmbient();
-      btnSound.setAttribute('aria-pressed', on);
-      btnSound.querySelector('span').textContent = on ? '🔊' : '🔇';
     }
 
     /* =============================================
@@ -1378,7 +1421,6 @@
         sporeAmt = 1;
         growVines();
         scheduleLightning();
-        updateAmbient();
         updateUI();
         inTransit = false;
         savePrefs();
@@ -1393,7 +1435,6 @@
         body.classList.add('ud');
         body.classList.remove('xin');
         growVines();
-        updateAmbient();
 
         /* Ramp up spores gradually (slow ~3–5s corruption) */
         const ramp = setInterval(() => {
@@ -1418,7 +1459,6 @@
 
       stopLightning();
       shrinkVines();
-      updateAmbient();
 
       /* Ramp down spores */
       const ramp = setInterval(() => {
@@ -1503,8 +1543,6 @@
       else stopLightning();
     });
 
-    btnSound.addEventListener('click', () => setSound(!soundOn));
-
     /* Respect system reduced-motion */
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       chkAuto.checked = false;
@@ -1516,17 +1554,6 @@
        INIT
     ============================================= */
     buildVines();
-
-    /* Reflect persisted sound choice; browsers require a gesture to start
-       audio, so defer the actual AudioContext until the first interaction. */
-    if (soundOn) {
-      btnSound.setAttribute('aria-pressed', 'true');
-      btnSound.querySelector('span').textContent = '🔊';
-      const kick = () => { setSound(true); window.removeEventListener('pointerdown', kick);
-                           window.removeEventListener('keydown', kick); };
-      window.addEventListener('pointerdown', kick, { once: false });
-      window.addEventListener('keydown', kick, { once: false });
-    }
 
     const savedWorld = localStorage.getItem(KEY_WORLD);
     if (savedWorld === 'ud') {
