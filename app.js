@@ -967,6 +967,8 @@ function renderRankings() {
 
   // SMART LEADERBOARD (Part — Multi-Prediction)
   renderSmartLeaderboard();
+  // Part 6: dedicated Prediction Leaderboard (all 3 slots counted separately)
+  renderPredictionLeaderboard();
 }
 
 function renderFullLeaderboard(containerId, data, type) {
@@ -3035,6 +3037,9 @@ function renderProfitLeaderboard() {
 
   // Monthly betting stats
   _p5BuildMonthly();
+
+  // Part 6: dedicated ROI Leaderboard (all 3 bets counted separately)
+  renderROILeaderboard();
 }
 
 function _p5Sort(col) {
@@ -3744,6 +3749,94 @@ function renderSmartLeaderboard() {
           </div>`).join('')||'<div class="empty-state" style="padding:20px"><div class="es-msg">No settled bets yet</div></div>'}
       </div>
     </div>`;
+}
+
+/* ── PREDICTION LEADERBOARD  (Part 6) ─────────────────────────────────────
+   Ranks all users by prediction performance.
+   Uses getMultiPredStats which iterates every prediction slot, so all 3
+   per-user per-match slots count as independent predictions automatically.
+   ──────────────────────────────────────────────────────────────────────── */
+function renderPredictionLeaderboard() {
+  const el = document.getElementById('predictionLeaderboardSection');
+  if (!el) return;
+
+  const rows = db.users
+    .map(u => ({ u, mp: getMultiPredStats(u.id) }))
+    .sort((a, b) => b.mp.points - a.mp.points || b.mp.acc - a.mp.acc);
+
+  const tbody = rows.map(({ u, mp }, i) => {
+    const isFirst  = i === 0 && mp.totalSlots > 0;
+    const rowCls   = isFirst ? 'lb-top-row' : i < 3 ? 'lb-podium-row' : '';
+    const accCls   = mp.acc >= 60 ? 'val-pos' : mp.acc > 0 && mp.acc < 40 ? 'val-neg' : '';
+    return `<tr class="${rowCls}">
+      <td><span class="rank-badge rank-${i < 3 ? i + 1 : 'other'}">${i + 1}</span></td>
+      <td><strong>${isFirst ? '👑 ' : ''}${escHtml(u.name)}</strong></td>
+      <td>${mp.totalSlots}</td>
+      <td class="text-win">${mp.correctSlots}</td>
+      <td class="text-loss">${mp.wrongSlots}</td>
+      <td class="${accCls}" style="font-family:var(--font-display)">${mp.acc.toFixed(1)}%</td>
+      <td style="font-family:var(--font-display);font-size:18px;color:var(--gold)">${mp.points}</td>
+    </tr>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div class="section-title mt-24 mb-16">
+      <span class="icon">🎯</span> Prediction Leaderboard
+      <span style="font-size:11px;font-weight:400;color:var(--text-muted);margin-left:8px">all 3 slots count separately</span>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr>
+        <th>Rank</th><th>Player</th><th>Total Preds</th>
+        <th>Correct</th><th>Incorrect</th><th>Accuracy %</th><th>Points</th>
+      </tr></thead>
+      <tbody>${tbody}</tbody>
+    </table></div>`;
+}
+
+/* ── ROI LEADERBOARD  (Part 6) ─────────────────────────────────────────────
+   Ranks all users by ROI %, then net profit as tiebreaker.
+   Uses getBettingStats which iterates the full per-user bet array, so all 3
+   bets per user per match count as independent bets automatically.
+   ──────────────────────────────────────────────────────────────────────── */
+function renderROILeaderboard() {
+  const el = document.getElementById('roiLeaderboardSection');
+  if (!el) return;
+
+  const rows = db.users
+    .map(u => ({ u, s: getBettingStats(u.id) }))
+    .sort((a, b) => b.s.roi - a.s.roi || b.s.totalProfit - a.s.totalProfit);
+
+  const tbody = rows.map(({ u, s }, i) => {
+    const isFirst  = i === 0 && s.total > 0;
+    const rowCls   = isFirst ? 'lb-top-row' : i < 3 ? 'lb-podium-row' : '';
+    const roiCls   = s.roi > 0 ? 'val-pos' : s.roi < 0 ? 'val-neg' : '';
+    const pnlCls   = s.totalProfit > 0 ? 'val-pos' : s.totalProfit < 0 ? 'val-neg' : '';
+    return `<tr class="${rowCls}">
+      <td><span class="rank-badge rank-${i < 3 ? i + 1 : 'other'}">${i + 1}</span></td>
+      <td><strong>${isFirst ? '👑 ' : ''}${escHtml(u.name)}</strong></td>
+      <td>${s.total}</td>
+      <td class="text-win">${s.won}</td>
+      <td class="text-loss">${s.lost}</td>
+      <td style="color:var(--accent3)">$${s.totalStaked.toFixed(2)}</td>
+      <td class="${pnlCls}">${s.totalProfit >= 0 ? '+' : ''}$${s.totalProfit.toFixed(2)}</td>
+      <td class="${roiCls}" style="font-family:var(--font-display)">${s.roi.toFixed(1)}%</td>
+      <td style="color:var(--gold)">${s.winRate.toFixed(1)}%</td>
+    </tr>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div class="section-title mt-24 mb-16">
+      <span class="icon">📈</span> ROI Leaderboard
+      <span style="font-size:11px;font-weight:400;color:var(--text-muted);margin-left:8px">all 3 bets count separately</span>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr>
+        <th>Rank</th><th>Player</th><th>Bets</th>
+        <th>Won</th><th>Lost</th><th>Staked</th>
+        <th>Net Profit</th><th>ROI %</th><th>Win Rate</th>
+      </tr></thead>
+      <tbody>${tbody}</tbody>
+    </table></div>`;
 }
 
 /* ── MULTI-PRED STATS FOR PROFILE (extends getUserStats) ──

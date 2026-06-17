@@ -741,6 +741,9 @@ tr:hover td{background:var(--bg-glass)}
 .val-zero{color:var(--text-muted)}
 .champion-badge{background:linear-gradient(135deg,rgba(255,215,0,0.2),rgba(245,158,11,0.1));border:1px solid rgba(255,215,0,0.35);border-radius:var(--radius-sm)}
 .roi-champion-badge{background:linear-gradient(135deg,rgba(79,195,247,0.12),rgba(79,195,247,0.06));border:1px solid rgba(79,195,247,0.28);border-radius:var(--radius-sm)}
+/* Part 6 — leaderboard row highlights */
+.lb-top-row>td{background:rgba(255,215,0,0.07);border-top:1px solid rgba(255,215,0,0.22);border-bottom:1px solid rgba(255,215,0,0.22)}
+.lb-podium-row>td{background:rgba(255,255,255,0.025)}
 
 /* Bet lock indicator */
 .bet-locked-banner{display:flex;align-items:center;gap:10px;padding:10px 14px;background:rgba(255,82,82,0.08);border:1px solid rgba(255,82,82,0.22);border-radius:var(--radius-sm);margin-bottom:14px;font-size:13px;color:var(--loss)}
