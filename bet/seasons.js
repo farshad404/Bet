@@ -388,12 +388,37 @@
   }
   // Mark a match global → member of every current season, and flagged so future
   // custom seasons pick it up automatically (see the addSeason wrap).
+  // Insertion is validated, de-duplicated and atomic, with debug logging.
   function makeMatchGlobal(matchId) {
     var m = getMatch(matchId);
-    if (!m) return;
+    if (!m) { console.error('[GlobalMatch] insertion failed — match not found:', matchId); return false; }
+
+    // Validate season existence; auto-create the protected defaults if missing.
+    ensureDefaultSeasons();
+    var seasonIds = allSeasonIds().filter(function (sid) { return !!getSeason(sid); });
+    if (!seasonIds.length) { console.error('[GlobalMatch] insertion failed — no seasons exist'); return false; }
+
     m.global = true;
-    m.seasonIds = allSeasonIds();
+    // Atomic, de-duplicated membership: the match belongs to every season exactly once.
+    var unique = [];
+    seasonIds.forEach(function (sid) { if (unique.indexOf(sid) === -1) unique.push(sid); });
+    m.seasonIds = unique;
+    console.log('[GlobalMatch] Match created:', m.id, '(' + (m.homeTeam || '?') + ' vs ' + (m.awayTeam || '?') + ')');
+
+    // Insert matchId into every seasonMatches[seasonId] (deduped).
     rebuildSeasonMatches();
+    console.log('[GlobalMatch] Seasons updated:', unique.join(', '));
+
+    // Verify the match now appears in every season.
+    var missing = unique.filter(function (sid) {
+      return (db.seasonMatches[sid] || []).indexOf(m.id) === -1;
+    });
+    if (missing.length) {
+      console.error('[GlobalMatch] synchronization error — match missing from seasons:', missing.join(', '));
+      return false;
+    }
+    console.log('[GlobalMatch] Synchronization successful — ' + m.id + ' in ' + unique.length + ' seasons');
+    return true;
   }
   // When a new season is created, every global match joins it automatically.
   function attachGlobalMatchesToSeason(seasonId) {
@@ -998,9 +1023,10 @@
         var target = editId ? getMatch(editId)
           : (db.matches || []).filter(function (m) { return before.indexOf(m.id) === -1; })[0];
         if (target) {
+          var didGlobal = false;
           if (allSeasons) {
             // Global distribution: shared across every season (now + future).
-            makeMatchGlobal(target.id);
+            didGlobal = makeMatchGlobal(target.id);
           } else if (picked) {
             var ids = picked.slice();
             if (target.seasonId && ids.indexOf(target.seasonId) === -1) ids.unshift(target.seasonId);
@@ -1009,7 +1035,17 @@
           // Stamp creator on brand-new matches so VIP owners retain edit rights.
           if (!editId && !target.createdBy && currentUid()) target.createdBy = currentUid();
           rebuildSeasonMatches();
+          // Save LocalStorage with the finalized membership.
           if (typeof save === 'function') save();
+          // The original saveMatch already rendered BEFORE this membership was
+          // applied, so re-render now to reflect the global/multi-season state.
+          if (typeof renderPage === 'function' && typeof getCurrentPage === 'function') {
+            renderPage(getCurrentPage());
+          }
+          if (allSeasons) {
+            if (didGlobal && typeof toast === 'function') toast('Match added to all seasons ✓', 'success');
+            else if (!didGlobal && typeof toast === 'function') toast('Could not add match to all seasons — see console.', 'error');
+          }
         }
         return r;
       };
