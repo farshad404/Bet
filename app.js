@@ -60,8 +60,10 @@ function load() {
       }
     }
     if (!d.users || d.users.length === 0) d.users = defaultData().users;
-    // ensure 16 users
-    while (d.users.length < 16) d.users.push({ id:'u'+d.users.length, name:'Player '+(d.users.length+1), balance:100, initialBalance:100 });
+    // ensure 16 users only when admin hasn't taken over user management
+    if (!d.userManagement) {
+      while (d.users.length < 16) d.users.push({ id:'u'+d.users.length, name:'Player '+(d.users.length+1), balance:100, initialBalance:100 });
+    }
     // migrate: add wallet fields to any user missing them
     d.users.forEach(u => {
       if (u.balance === undefined) u.balance = 100;
@@ -776,9 +778,103 @@ function savePrediction() {
 }
 
 // ==========================================
+// USER MANAGEMENT
+// ==========================================
+function generateUserId() {
+  const ids = new Set(db.users.map(u => u.id));
+  let n = 0;
+  while (ids.has('u' + n)) n++;
+  return 'u' + n;
+}
+
+function getActiveUserCount() {
+  return db.users.filter(u => {
+    for (const mid in db.predictions) {
+      if ((db.predictions[mid][u.id] || []).length > 0) return true;
+    }
+    for (const mid in (db.bets || {})) {
+      if ((db.bets[mid][u.id] || []).length > 0) return true;
+    }
+    return false;
+  }).length;
+}
+
+function openAddUserModal() {
+  document.getElementById('umModalTitle').textContent = 'ADD USER';
+  document.getElementById('umUserNameInput').value = '';
+  document.getElementById('umUserId').value = '';
+  document.getElementById('umSaveBtn').textContent = '+ Add User';
+  openModal('userManageModal');
+  setTimeout(() => document.getElementById('umUserNameInput').focus(), 100);
+}
+
+function openEditUserModal(uid) {
+  const user = db.users.find(u => u.id === uid);
+  if (!user) return;
+  document.getElementById('umModalTitle').textContent = 'EDIT USER';
+  document.getElementById('umUserNameInput').value = user.name;
+  document.getElementById('umUserId').value = uid;
+  document.getElementById('umSaveBtn').textContent = '💾 Save Changes';
+  openModal('userManageModal');
+  setTimeout(() => document.getElementById('umUserNameInput').focus(), 100);
+}
+
+function saveUserManage() {
+  const name = document.getElementById('umUserNameInput').value.trim();
+  if (!name) return;
+  const uid = document.getElementById('umUserId').value;
+  if (uid) {
+    const user = db.users.find(u => u.id === uid);
+    if (user) user.name = name;
+  } else {
+    const newId = generateUserId();
+    db.users.push({ id: newId, name, balance: 100, initialBalance: 100 });
+    db.userManagement = true;
+  }
+  save();
+  closeModal('userManageModal');
+  renderUsers();
+}
+
+function openDeleteUserModal(uid) {
+  const user = db.users.find(u => u.id === uid);
+  if (!user) return;
+  document.getElementById('udUserName').textContent = user.name;
+  document.getElementById('udUserId').value = uid;
+  openModal('userDeleteModal');
+}
+
+function _doDeleteUser(uid, withData) {
+  if (withData) {
+    for (const mid in db.predictions) {
+      delete db.predictions[mid][uid];
+    }
+    for (const mid in (db.bets || {})) {
+      delete db.bets[mid][uid];
+    }
+  }
+  db.users = db.users.filter(u => u.id !== uid);
+  db.userManagement = true;
+  save();
+  closeModal('userDeleteModal');
+  renderUsers();
+}
+
+// ==========================================
 // USERS PAGE
 // ==========================================
 function renderUsers() {
+  const total = db.users.length;
+  const active = getActiveUserCount();
+  document.getElementById('usersPageActions').innerHTML =
+    `<div class="users-stats-bar">
+      <div class="users-stats-bar-info">
+        <span class="users-stat-chip">👥 Total: <strong>${total}</strong></span>
+        <span class="users-stat-chip">✅ Active: <strong>${active}</strong></span>
+      </div>
+      <button class="btn btn-primary" style="padding:6px 16px;font-size:13px" onclick="openAddUserModal()">+ Add User</button>
+    </div>`;
+
   const allStats = getAllUserStats();
   const sorted = [...allStats].sort((a,b)=>b.stats.outRate-a.stats.outRate);
   const bestId = sorted[0]?.user.id;
@@ -803,6 +899,10 @@ function renderUsers() {
         <div class="user-stat-mini"><div class="user-stat-mini-val" style="color:var(--gold)">${stats.exactWins}</div><div class="user-stat-mini-lbl">Exact</div></div>
         <div class="user-stat-mini"><div class="user-stat-mini-val" style="color:var(--accent2)">${stats.points}</div><div class="user-stat-mini-lbl">Pts</div></div>
         <div class="user-stat-mini"><div class="user-stat-mini-val text-accent">$${(user.balance??100).toFixed(0)}</div><div class="user-stat-mini-lbl">Wallet</div></div>
+      </div>
+      <div class="user-card-actions" onclick="event.stopPropagation()">
+        <button class="btn-user-edit" onclick="openEditUserModal('${user.id}')">✏️ Edit</button>
+        <button class="btn-user-delete" onclick="openDeleteUserModal('${user.id}')">🗑️ Delete</button>
       </div>
     </div>`;
   }).join('');
@@ -967,6 +1067,8 @@ function renderRankings() {
 
   // SMART LEADERBOARD (Part — Multi-Prediction)
   renderSmartLeaderboard();
+  // Part 6: dedicated Prediction Leaderboard (all 3 slots counted separately)
+  renderPredictionLeaderboard();
 }
 
 function renderFullLeaderboard(containerId, data, type) {
@@ -1409,6 +1511,8 @@ function renderWalletsPage() {
     const changeAmt = bal - initBal;
     const changeStr = (changeAmt >= 0 ? '+' : '') + '$' + changeAmt.toFixed(2);
     const changeColor = changeAmt >= 0 ? 'var(--win)' : 'var(--loss)';
+    const bs = getBettingStats(u.id);
+    const roiColor = bs.roi >= 0 ? 'var(--win)' : 'var(--loss)';
 
     return `<div class="wallet-card" onclick="openWalletEditForUser('${u.id}')">
       <div class="wallet-card-header">
@@ -1434,6 +1538,17 @@ function renderWalletsPage() {
       </div>
       <div class="wallet-progress-wrap">
         <div class="wallet-progress-fill" style="width:${Math.min(pct,100)}%;background:${barColor}"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:10px 0 4px;border-top:1px solid var(--border);margin-top:8px;font-size:11px;text-align:center">
+        <div><div style="font-weight:700;color:${changeColor}">${changeAmt>=0?'+':''}$${changeAmt.toFixed(2)}</div><div style="color:var(--text-muted)">P&amp;L</div></div>
+        <div><div style="font-weight:700;color:var(--accent3)">$${bs.totalStaked.toFixed(2)}</div><div style="color:var(--text-muted)">Staked</div></div>
+        <div><div style="font-weight:700;color:var(--accent)">$${bs.totalReturns.toFixed(2)}</div><div style="color:var(--text-muted)">Return</div></div>
+        <div><div style="font-weight:700;color:${roiColor}">${bs.roi.toFixed(1)}%</div><div style="color:var(--text-muted)">ROI</div></div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:4px 0 8px;font-size:11px;text-align:center">
+        <div><div style="font-weight:700;color:var(--win)">${bs.won}W</div><div style="color:var(--text-muted)">Won</div></div>
+        <div><div style="font-weight:700;color:var(--loss)">${bs.lost}L</div><div style="color:var(--text-muted)">Lost</div></div>
+        <div><div style="font-weight:700;color:var(--gold)">${bs.winRate.toFixed(1)}%</div><div style="color:var(--text-muted)">Win Rate</div></div>
       </div>
       <div class="wallet-card-footer">
         <span class="wallet-demo-badge">🎮 Demo</span>
@@ -2375,20 +2490,22 @@ function settleBetsForMatch(m) {
       if (won) {
         const profit  = parseFloat((bet.stake * (bet.odds - 1)).toFixed(2));
         const returns = parseFloat((bet.stake * bet.odds).toFixed(2));
-        bet.status        = 'won';
-        bet.profit        = profit;
-        bet.returns       = returns;
-        bet.settledAt     = new Date().toISOString();
+        bet.status         = 'won';
+        bet.profit         = profit;
+        bet.returns        = returns;
+        bet.settledAt      = new Date().toISOString();
+        bet.settlementDate = bet.settledAt;
         // Credit winnings (stake already deducted when bet was placed)
         user.balance = parseFloat((user.balance + returns).toFixed(2));
-        bet.balanceAfter  = user.balance;  // Part 4: snapshot balance after settlement
+        bet.balanceAfter   = user.balance;
       } else {
-        bet.status        = 'lost';
-        bet.profit        = -bet.stake;
-        bet.returns       = 0;
-        bet.settledAt     = new Date().toISOString();
+        bet.status         = 'lost';
+        bet.profit         = -bet.stake;
+        bet.returns        = 0;
+        bet.settledAt      = new Date().toISOString();
+        bet.settlementDate = bet.settledAt;
         // Stake already deducted — nothing more to do
-        bet.balanceAfter  = user.balance;  // Part 4: snapshot balance after settlement
+        bet.balanceAfter   = user.balance;
       }
       count++;
     }
@@ -3020,6 +3137,9 @@ function renderProfitLeaderboard() {
 
   // Monthly betting stats
   _p5BuildMonthly();
+
+  // Part 6: dedicated ROI Leaderboard (all 3 bets counted separately)
+  renderROILeaderboard();
 }
 
 function _p5Sort(col) {
@@ -3208,10 +3328,16 @@ function _buildProfileWallet(uid) {
       <div class="wps-item"><div class="wps-val" style="color:var(--accent3)">$${(u.balance??100).toFixed(2)}</div><div class="wps-lbl">Available Balance</div></div>
     </div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px">
-      <div class="wps-item"><div class="wps-val ${change>=0?'text-win':'text-loss'}">${change>=0?'+':''}$${change.toFixed(2)}</div><div class="wps-lbl">P&L</div></div>
+      <div class="wps-item"><div class="wps-val ${change>=0?'text-win':'text-loss'}">${change>=0?'+':''}$${change.toFixed(2)}</div><div class="wps-lbl">Total P&amp;L</div></div>
       <div class="wps-item"><div class="wps-val text-accent">${s.total}</div><div class="wps-lbl">Total Bets</div></div>
-      <div class="wps-item"><div class="wps-val" style="color:var(--accent3)">$${s.totalStaked.toFixed(2)}</div><div class="wps-lbl">Total Staked</div></div>
-      <div class="wps-item"><div class="wps-val ${s.roi>=0?'text-win':'text-loss'}">${pct(s.roi)}</div><div class="wps-lbl">ROI</div></div>
+      <div class="wps-item"><div class="wps-val" style="color:var(--accent3)">$${s.totalStaked.toFixed(2)}</div><div class="wps-lbl">Total Stake</div></div>
+      <div class="wps-item"><div class="wps-val ${s.roi>=0?'text-win':'text-loss'}">${pct(s.roi)}</div><div class="wps-lbl">ROI %</div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:10px">
+      <div class="wps-item"><div class="wps-val" style="color:var(--accent)">$${s.totalReturns.toFixed(2)}</div><div class="wps-lbl">Total Return</div></div>
+      <div class="wps-item"><div class="wps-val" style="color:var(--win)">${s.won}</div><div class="wps-lbl">Winning Bets</div></div>
+      <div class="wps-item"><div class="wps-val" style="color:var(--loss)">${s.lost}</div><div class="wps-lbl">Losing Bets</div></div>
+      <div class="wps-item"><div class="wps-val" style="color:var(--gold)">${s.winRate.toFixed(1)}%</div><div class="wps-lbl">Win Rate %</div></div>
     </div>
     <div style="margin-top:12px"><button class="btn btn-sm btn-primary" onclick="openWalletEditForUser('${uid}')">⚙️ Edit Balance</button></div>
   </div>`;
@@ -3634,12 +3760,16 @@ function saveMultiPredictions() {
 
 /* ── SMART LEADERBOARD ── */
 function getSmartScore(uid) {
-  const ps = getUserStats(uid);
+  // Part 7: prediction accuracy must count every slot independently.
+  // getMultiPredStats iterates each of the up-to-3 slots per match, so
+  // mp.acc = correct_slots / total_slots × 100.  Using it instead of
+  // getUserStats().outRate (match-level) means all 3 predictions and
+  // all 3 bets affect the score independently.
+  const mp = getMultiPredStats(uid);
   const bs = getBettingStats(uid);
-  // Smart Score = Prediction Accuracy % + ROI % + (Profit / 10 capped at 50)
-  const predAcc = ps.outRate || 0;
-  const roi = bs.roi || 0;
-  const profitScore = Math.min(Math.max(bs.totalProfit, -50), 50) * 1;
+  const predAcc     = mp.acc || 0;                                  // per-slot accuracy %
+  const roi         = bs.roi || 0;                                  // already multi-bet
+  const profitScore = Math.min(Math.max(bs.totalProfit, -50), 50);  // capped ±50
   return parseFloat((predAcc + roi + profitScore).toFixed(2));
 }
 
@@ -3650,8 +3780,9 @@ function renderSmartLeaderboard() {
   const scores = db.users.map(u => {
     const ps = getUserStats(u.id);
     const bs = getBettingStats(u.id);
+    const mp = getMultiPredStats(u.id);   // per-slot; all 3 predictions count
     const ss = getSmartScore(u.id);
-    return { u, ps, bs, ss };
+    return { u, ps, bs, mp, ss };
   }).sort((a, b) => b.ss - a.ss);
 
   const maxSS = scores[0]?.ss || 1;
@@ -3659,7 +3790,7 @@ function renderSmartLeaderboard() {
   el.innerHTML = `
     <div class="smart-lb-card">
       <div class="smart-lb-title">⚡ Combined Smart Leaderboard</div>
-      <div class="smart-lb-sub">Smart Score = Prediction Accuracy % + ROI % + Profit Score (max ±50)</div>
+      <div class="smart-lb-sub">Smart Score = Per-Slot Prediction Accuracy % + ROI % + Profit Score (max ±50) &nbsp;·&nbsp; all 3 predictions &amp; bets count independently</div>
       <div class="table-wrap">
         <table>
           <thead><tr>
@@ -3667,17 +3798,17 @@ function renderSmartLeaderboard() {
             <th>Pred Acc %</th><th>ROI %</th><th>Profit</th><th>Pred Points</th>
           </tr></thead>
           <tbody>
-            ${scores.map(({ u, ps, bs, ss }, i) => `<tr>
+            ${scores.map(({ u, bs, mp, ss }, i) => `<tr>
               <td><span class="rank-badge rank-${i<3?i+1:'other'}">${i+1}</span></td>
               <td><strong>${escHtml(u.name)}</strong></td>
               <td>
                 <div style="font-family:var(--font-display);font-size:18px;color:var(--accent)">${ss.toFixed(1)}</div>
                 <div class="smart-score-bar"><div class="smart-score-fill" style="width:${Math.max(0,ss/Math.max(maxSS,1)*100).toFixed(0)}%"></div></div>
               </td>
-              <td style="color:var(--win)">${pct(ps.outRate)}</td>
+              <td class="${mp.acc>=50?'text-win':mp.acc>0?'text-loss':''}">${pct(mp.acc)}</td>
               <td class="${bs.roi>=0?'text-win':'text-loss'}">${pct(bs.roi)}</td>
               <td class="${bs.totalProfit>=0?'text-win':'text-loss'}">${bs.totalProfit>=0?'+':''}$${bs.totalProfit.toFixed(2)}</td>
-              <td style="color:var(--gold);font-family:var(--font-display);font-size:18px">${ps.points}</td>
+              <td style="color:var(--gold);font-family:var(--font-display);font-size:18px">${mp.points}</td>
             </tr>`).join('')}
           </tbody>
         </table>
@@ -3723,6 +3854,94 @@ function renderSmartLeaderboard() {
           </div>`).join('')||'<div class="empty-state" style="padding:20px"><div class="es-msg">No settled bets yet</div></div>'}
       </div>
     </div>`;
+}
+
+/* ── PREDICTION LEADERBOARD  (Part 6) ─────────────────────────────────────
+   Ranks all users by prediction performance.
+   Uses getMultiPredStats which iterates every prediction slot, so all 3
+   per-user per-match slots count as independent predictions automatically.
+   ──────────────────────────────────────────────────────────────────────── */
+function renderPredictionLeaderboard() {
+  const el = document.getElementById('predictionLeaderboardSection');
+  if (!el) return;
+
+  const rows = db.users
+    .map(u => ({ u, mp: getMultiPredStats(u.id) }))
+    .sort((a, b) => b.mp.points - a.mp.points || b.mp.acc - a.mp.acc);
+
+  const tbody = rows.map(({ u, mp }, i) => {
+    const isFirst  = i === 0 && mp.totalSlots > 0;
+    const rowCls   = isFirst ? 'lb-top-row' : i < 3 ? 'lb-podium-row' : '';
+    const accCls   = mp.acc >= 60 ? 'val-pos' : mp.acc > 0 && mp.acc < 40 ? 'val-neg' : '';
+    return `<tr class="${rowCls}">
+      <td><span class="rank-badge rank-${i < 3 ? i + 1 : 'other'}">${i + 1}</span></td>
+      <td><strong>${isFirst ? '👑 ' : ''}${escHtml(u.name)}</strong></td>
+      <td>${mp.totalSlots}</td>
+      <td class="text-win">${mp.correctSlots}</td>
+      <td class="text-loss">${mp.wrongSlots}</td>
+      <td class="${accCls}" style="font-family:var(--font-display)">${mp.acc.toFixed(1)}%</td>
+      <td style="font-family:var(--font-display);font-size:18px;color:var(--gold)">${mp.points}</td>
+    </tr>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div class="section-title mt-24 mb-16">
+      <span class="icon">🎯</span> Prediction Leaderboard
+      <span style="font-size:11px;font-weight:400;color:var(--text-muted);margin-left:8px">all 3 slots count separately</span>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr>
+        <th>Rank</th><th>Player</th><th>Total Preds</th>
+        <th>Correct</th><th>Incorrect</th><th>Accuracy %</th><th>Points</th>
+      </tr></thead>
+      <tbody>${tbody}</tbody>
+    </table></div>`;
+}
+
+/* ── ROI LEADERBOARD  (Part 6) ─────────────────────────────────────────────
+   Ranks all users by ROI %, then net profit as tiebreaker.
+   Uses getBettingStats which iterates the full per-user bet array, so all 3
+   bets per user per match count as independent bets automatically.
+   ──────────────────────────────────────────────────────────────────────── */
+function renderROILeaderboard() {
+  const el = document.getElementById('roiLeaderboardSection');
+  if (!el) return;
+
+  const rows = db.users
+    .map(u => ({ u, s: getBettingStats(u.id) }))
+    .sort((a, b) => b.s.roi - a.s.roi || b.s.totalProfit - a.s.totalProfit);
+
+  const tbody = rows.map(({ u, s }, i) => {
+    const isFirst  = i === 0 && s.total > 0;
+    const rowCls   = isFirst ? 'lb-top-row' : i < 3 ? 'lb-podium-row' : '';
+    const roiCls   = s.roi > 0 ? 'val-pos' : s.roi < 0 ? 'val-neg' : '';
+    const pnlCls   = s.totalProfit > 0 ? 'val-pos' : s.totalProfit < 0 ? 'val-neg' : '';
+    return `<tr class="${rowCls}">
+      <td><span class="rank-badge rank-${i < 3 ? i + 1 : 'other'}">${i + 1}</span></td>
+      <td><strong>${isFirst ? '👑 ' : ''}${escHtml(u.name)}</strong></td>
+      <td>${s.total}</td>
+      <td class="text-win">${s.won}</td>
+      <td class="text-loss">${s.lost}</td>
+      <td style="color:var(--accent3)">$${s.totalStaked.toFixed(2)}</td>
+      <td class="${pnlCls}">${s.totalProfit >= 0 ? '+' : ''}$${s.totalProfit.toFixed(2)}</td>
+      <td class="${roiCls}" style="font-family:var(--font-display)">${s.roi.toFixed(1)}%</td>
+      <td style="color:var(--gold)">${s.winRate.toFixed(1)}%</td>
+    </tr>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div class="section-title mt-24 mb-16">
+      <span class="icon">📈</span> ROI Leaderboard
+      <span style="font-size:11px;font-weight:400;color:var(--text-muted);margin-left:8px">all 3 bets count separately</span>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr>
+        <th>Rank</th><th>Player</th><th>Bets</th>
+        <th>Won</th><th>Lost</th><th>Staked</th>
+        <th>Net Profit</th><th>ROI %</th><th>Win Rate</th>
+      </tr></thead>
+      <tbody>${tbody}</tbody>
+    </table></div>`;
 }
 
 /* ── MULTI-PRED STATS FOR PROFILE (extends getUserStats) ──

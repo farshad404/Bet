@@ -741,6 +741,9 @@ tr:hover td{background:var(--bg-glass)}
 .val-zero{color:var(--text-muted)}
 .champion-badge{background:linear-gradient(135deg,rgba(255,215,0,0.2),rgba(245,158,11,0.1));border:1px solid rgba(255,215,0,0.35);border-radius:var(--radius-sm)}
 .roi-champion-badge{background:linear-gradient(135deg,rgba(79,195,247,0.12),rgba(79,195,247,0.06));border:1px solid rgba(79,195,247,0.28);border-radius:var(--radius-sm)}
+/* Part 6 — leaderboard row highlights */
+.lb-top-row>td{background:rgba(255,215,0,0.07);border-top:1px solid rgba(255,215,0,0.22);border-bottom:1px solid rgba(255,215,0,0.22)}
+.lb-podium-row>td{background:rgba(255,255,255,0.025)}
 
 /* Bet lock indicator */
 .bet-locked-banner{display:flex;align-items:center;gap:10px;padding:10px 14px;background:rgba(255,82,82,0.08);border:1px solid rgba(255,82,82,0.22);border-radius:var(--radius-sm);margin-bottom:14px;font-size:13px;color:var(--loss)}
@@ -830,3 +833,12 @@ tr:hover td{background:var(--bg-glass)}
 .smart-lb-sub{font-size:12px;color:var(--text-muted);margin-bottom:16px}
 .smart-score-bar{height:5px;background:var(--bg-secondary);border-radius:3px;margin-top:4px;overflow:hidden}
 .smart-score-fill{height:5px;background:linear-gradient(90deg,var(--accent),var(--accent3));border-radius:3px;transition:width 0.5s ease}
+.users-stats-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:16px}
+.users-stats-bar-info{display:flex;gap:16px;flex-wrap:wrap}
+.users-stat-chip{font-size:13px;color:var(--text-secondary)}
+.users-stat-chip strong{color:var(--text-primary)}
+.user-card-actions{display:flex;gap:6px;justify-content:flex-end;margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}
+.btn-user-edit{padding:4px 12px;border-radius:6px;background:rgba(79,195,247,0.1);border:1px solid rgba(79,195,247,0.25);color:var(--accent3);font-size:12px;cursor:pointer;transition:var(--transition);font-family:var(--font-body)}
+.btn-user-edit:hover{background:rgba(79,195,247,0.2)}
+.btn-user-delete{padding:4px 12px;border-radius:6px;background:rgba(255,82,82,0.08);border:1px solid rgba(255,82,82,0.2);color:var(--loss);font-size:12px;cursor:pointer;transition:var(--transition);font-family:var(--font-body)}
+.btn-user-delete:hover{background:rgba(255,82,82,0.18)}
