@@ -537,7 +537,7 @@ body.ob-locked .nav { pointer-events: none; }
   overflow: hidden;
   transition: width .5s cubic-bezier(.2,.8,.25,1);
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   border-right: 1px solid transparent;
 }
 .ob-player-detail.open {
@@ -547,11 +547,20 @@ body.ob-locked .nav { pointer-events: none; }
   filter: drop-shadow(0 0 40px var(--player-accent, rgba(0,230,118,.18)));
 }
 
-/* art area — taller, photo-ready */
+/* Hero image column — 55% of detail panel */
+.ob-detail-hero-col {
+  width: 55%;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid rgba(255,255,255,.06);
+}
+
+/* art area — fills hero column height */
 .ob-detail-art {
   position: relative;
-  height: 310px;
-  flex-shrink: 0;
+  flex: 1;
+  min-height: 300px;
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -580,29 +589,27 @@ body.ob-locked .nav { pointer-events: none; }
   from { transform: rotate(0deg); }
   to   { transform: rotate(360deg); }
 }
-/* Real player photo layer — luminosity blend creates "anime cutout" effect */
+/* Real player photo layer */
 .ob-detail-photo-img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   object-position: top center;
   z-index: 1;
   opacity: 0;
-  mix-blend-mode: luminosity;
-  filter: contrast(1.1) saturate(1.15);
+  filter: contrast(1.05) saturate(1.1);
   transition: opacity .65s ease;
 }
-.ob-detail-photo-img.loaded { opacity: .92; }
-/* Vignette — frames the player */
+.ob-detail-photo-img.loaded { opacity: 1; }
+/* Vignette — frames the player, lighter for contain-mode images */
 .ob-art-vignette {
   position: absolute;
   inset: 0;
   z-index: 2;
   background:
-    radial-gradient(ellipse 75% 85% at 50% 40%, transparent 25%, rgba(8,9,14,.7) 100%),
-    linear-gradient(to bottom, rgba(8,9,14,.25) 0%, transparent 30%, transparent 60%, rgba(8,9,14,.92) 100%);
+    linear-gradient(to bottom, rgba(8,9,14,.15) 0%, transparent 25%, transparent 65%, rgba(8,9,14,.75) 100%);
 }
 .ob-art-flag-hero {
   position: relative;
@@ -843,14 +850,41 @@ body.ob-locked .nav { pointer-events: none; }
               0 0 55px var(--card-glow, rgba(0,230,118,.25));
 }
 
-/* card art area */
+/* card art area — 3:4 portrait */
 .ob-pcard-art {
   position: relative;
-  height: 200px;
+  aspect-ratio: 3 / 4;
+  width: 100%;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* Skeleton shimmer — hidden once photo loads */
+.ob-pcard-skeleton {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(255,255,255,.04) 0%,
+    rgba(255,255,255,.10) 40%,
+    rgba(255,255,255,.04) 100%
+  );
+  background-size: 200% 100%;
+  animation: obSkeletonShimmer 1.6s ease-in-out infinite;
+  border-radius: 0;
+  transition: opacity .4s ease;
+}
+.ob-pcard-art.photo-loaded .ob-pcard-skeleton {
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
+}
+@keyframes obSkeletonShimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 .ob-pcard-art-bg {
   position: absolute;
@@ -877,9 +911,10 @@ body.ob-locked .nav { pointer-events: none; }
   object-position: top center;
   z-index: 1;
   opacity: 0;
-  transition: opacity .5s ease;
+  transition: opacity .5s ease, transform .4s cubic-bezier(.2,.8,.25,1);
 }
 .ob-pcard-photo.loaded { opacity: 1; }
+.ob-player-card:hover .ob-pcard-photo.loaded { transform: scale(1.07); }
 /* Gradient vignette over photo */
 .ob-pcard-vignette {
   position: absolute;
@@ -989,10 +1024,11 @@ body.ob-locked .nav { pointer-events: none; }
    RESPONSIVE
    ========================================================== */
 @media (max-width: 900px) {
-  .ob-player-detail.open { width: 100%; border-right: none; border-bottom: 1px solid rgba(255,255,255,.06); }
+  .ob-player-detail.open { width: 100%; border-right: none; border-bottom: 1px solid rgba(255,255,255,.06); flex-direction: column; }
+  .ob-detail-hero-col { width: 100%; height: 280px; border-right: none; border-bottom: 1px solid rgba(255,255,255,.06); }
+  .ob-detail-art { min-height: 0; height: 100%; }
   .ob-player-stage { flex-direction: column; overflow-y: auto; }
   .ob-carousel-section { overflow-x: auto; min-height: 270px; }
-  .ob-detail-art { height: 220px; }
   .ob-country-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
   .ob-panel-footer { padding: 12px 16px; }
   .ob-topbar { padding: 14px 20px 10px; }
@@ -1004,7 +1040,7 @@ body.ob-locked .nav { pointer-events: none; }
   .ob-panel-title { font-size: 24px; }
   .ob-stat-row { grid-template-columns: repeat(2, 1fr); }
   .ob-player-card { width: 150px; }
-  .ob-pcard-art { height: 170px; }
+  .ob-detail-hero-col { height: 220px; }
   .ob-pcard-flag { font-size: 42px; }
   .ob-step-lbl { display: none; }
 }

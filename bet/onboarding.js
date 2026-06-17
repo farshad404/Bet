@@ -9,9 +9,35 @@
 
   var ONBOARDING_KEY = 'footballiq_onboarding';
 
-  /* Wikipedia thumbnail API (CORS-enabled with origin=*) */
+  /* Wikipedia APIs */
   var WP_API = 'https://en.wikipedia.org/w/api.php?action=query&prop=pageimages&format=json&pithumbsize=600&origin=*&titles=';
+  var WP_REST_BASE = 'https://en.wikipedia.org/api/rest_v1/page/summary/';
   var _photoCache = {};
+
+  /* Exact Wikipedia article titles to avoid disambiguation */
+  var PLAYER_WIKI = {
+    messi:      'Lionel_Messi',
+    ronaldo:    'Cristiano_Ronaldo',
+    neymar:     'Neymar',
+    debruyne:   'Kevin_De_Bruyne',
+    modric:     'Luka_Modrić',
+    haaland:    'Erling_Haaland',
+    mbappe:     'Kylian_Mbappé',
+    wirtz:      'Florian_Wirtz',
+    musiala:    'Jamal_Musiala',
+    kane:       'Harry_Kane_(footballer)',
+    olise:      'Michael_Olise',
+    raphinha:   'Raphinha_(footballer)',
+    guler:      'Arda_Güler',
+    vandijk:    'Virgil_van_Dijk',
+    yamal:      'Lamine_Yamal',
+    bellingham: 'Jude_Bellingham',
+    rice:       'Declan_Rice',
+    isak:       'Alexander_Isak'
+  };
+
+  /* Generic silhouette for fallback when no photo is available */
+  var PLAYER_SILHOUETTE = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 130"><circle cx="50" cy="28" r="18" fill="rgba(255,255,255,0.15)"/><path d="M20 130 Q20 75 50 70 Q80 75 80 130Z" fill="rgba(255,255,255,0.15)"/></svg>');
 
   function flagImgUrl(code) {
     var s = { ENG: 'gb-eng', SCT: 'gb-sct', WLS: 'gb-wls' };
@@ -29,16 +55,29 @@
     PLAYERS.forEach(function (p) {
       if (_photoCache[p.id] !== undefined) return;
       _photoCache[p.id] = null; // mark in-flight
-      fetch(WP_API + encodeURIComponent(p.name))
-        .then(function (r) { return r.json(); })
+      var wikiTitle = PLAYER_WIKI[p.id] || p.name;
+      // Stage 1: REST summary API (higher quality originalimage)
+      fetch(WP_REST_BASE + encodeURIComponent(wikiTitle))
+        .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
         .then(function (data) {
-          var pages = data.query && data.query.pages;
-          if (!pages) return;
-          var page = pages[Object.keys(pages)[0]];
-          var url = page && page.thumbnail && page.thumbnail.source;
+          var url = (data.originalimage && data.originalimage.source) ||
+                    (data.thumbnail && data.thumbnail.source);
           if (url) { _photoCache[p.id] = url; updateCardPhoto(p.id, url); }
+          else { return Promise.reject('no-image'); }
         })
-        .catch(function () {});
+        .catch(function () {
+          // Stage 2: query API fallback
+          fetch(WP_API + encodeURIComponent(wikiTitle))
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+              var pages = data.query && data.query.pages;
+              if (!pages) return;
+              var page = pages[Object.keys(pages)[0]];
+              var url = page && page.thumbnail && page.thumbnail.source;
+              if (url) { _photoCache[p.id] = url; updateCardPhoto(p.id, url); }
+            })
+            .catch(function () {});
+        });
     });
   }
 
@@ -55,6 +94,21 @@
       if (di) { di.style.display = ''; di.src = url; }
     }
   }
+
+  window.onCardPhotoLoad = function (img) {
+    img.classList.add('loaded');
+    var art = img.closest('.ob-pcard-art');
+    if (art) art.classList.add('photo-loaded');
+  };
+
+  window.onCardPhotoError = function (img) {
+    var art = img.closest('.ob-pcard-art');
+    if (art) art.classList.add('photo-error');
+    img.removeAttribute('onerror'); // prevent recursion if silhouette fails
+    img.src = PLAYER_SILHOUETTE;
+    img.classList.add('loaded');
+    if (art) art.classList.add('photo-loaded');
+  };
 
   /* ----------------------------------------------------------
      FIFA WORLD CUP NATIONS
@@ -580,12 +634,13 @@
           'id="obPCard_' + esc(p.id) + '" ' +
           'style="--card-glow:' + hexToRgba(p.accentColor, .28) + '" ' +
           'onclick="obSelectPlayer(\'' + esc(p.id) + '\')">' +
-          '<div class="ob-pcard-art">' +
+          '<div class="ob-pcard-art' + (photoSrc ? ' photo-loaded' : '') + '">' +
             '<div class="ob-pcard-art-bg" style="background:linear-gradient(145deg,' + p.artFrom + ',' + p.artTo + ')"></div>' +
             '<div class="ob-pcard-speedlines"></div>' +
+            '<div class="ob-pcard-skeleton"></div>' +
             '<img class="ob-pcard-photo' + (photoSrc ? ' loaded' : '') + '" ' +
               'src="' + photoSrc + '" alt="' + esc(p.name) + '" loading="lazy" ' +
-              'onload="this.classList.add(\'loaded\')" onerror="this.style.display=\'none\'">' +
+              'onload="onCardPhotoLoad(this)" onerror="onCardPhotoError(this)">' +
             '<div class="ob-pcard-vignette"></div>' +
             '<div class="ob-pcard-flag">' + p.flag + '</div>' +
             '<div class="ob-pcard-num">' + p.jerseyNum + '</div>' +
