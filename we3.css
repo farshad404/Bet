@@ -1,0 +1,302 @@
+/* ============================================================
+   WINNING ELEVEN 3 THEME (PS1, 1998) — FootballIQ identity layer
+   Concept: the whole app is a PS1 game menu. Deep blue gradient
+   panels with light bevels, yellow selection bar with triangle
+   cursor, sharp corners, condensed menu type, pixel display
+   type for titles. Loaded last in the bundle; restyles the
+   existing components without touching features or logic.
+   Dark = night menu (default). Light = day-match menu variant.
+   ============================================================ */
+
+:root{
+  --bg-primary:#00061c;
+  --bg-secondary:#04163d;
+  --bg-card:rgba(10,42,107,.55);
+  --bg-card-hover:rgba(16,58,140,.65);
+  --bg-glass:rgba(10,42,107,.45);
+  --border:#2b5cb8;
+  --border-active:#7fb2ff;
+  --text-primary:#eaf2ff;
+  --text-secondary:#a9c6f5;
+  --text-muted:#7d9cd6;
+  --accent:#ffd400;
+  --accent-glow:rgba(255,212,0,.35);
+  --accent2:#ff5252;
+  --accent3:#4fc3f7;
+  --gold:#ffd400;
+  --win:#37d67a;
+  --loss:#ff5252;
+  --draw:#ffb300;
+  --radius:0;
+  --radius-sm:0;
+  --shadow:4px 4px 0 rgba(0,0,0,.55);
+  --shadow-sm:3px 3px 0 rgba(0,0,0,.5);
+  --transition:all .12s steps(2,end);
+  --font-display:'Press Start 2P',monospace;
+  --font-condensed:'Barlow Condensed',sans-serif;
+  --font-body:'Barlow Condensed','Barlow',sans-serif;
+  --we-panel:linear-gradient(180deg,#0d3380 0%,#08245e 45%,#04163d 100%);
+  --we-panel-soft:linear-gradient(180deg,rgba(13,51,128,.85),rgba(4,22,61,.92));
+  --we-bevel:inset 0 0 0 2px rgba(127,178,255,.35),inset 0 2px 0 rgba(255,255,255,.22),inset 0 -3px 0 rgba(0,0,0,.45);
+  --we-select:linear-gradient(180deg,#ffe95c,#ffd400 55%,#e6b800);
+}
+[data-theme="light"]{
+  --bg-primary:#9fc3ee;
+  --bg-secondary:#cfe2fa;
+  --bg-card:rgba(255,255,255,.75);
+  --bg-card-hover:rgba(255,255,255,.92);
+  --bg-glass:rgba(255,255,255,.6);
+  --border:#2b5cb8;
+  --border-active:#0d3380;
+  --text-primary:#04163d;
+  --text-secondary:#1d4390;
+  --text-muted:#3d63a8;
+  --accent:#b88600;
+  --accent-glow:rgba(255,212,0,.5);
+  --we-panel:linear-gradient(180deg,#ffffff 0%,#dbeaff 55%,#b9d4f7 100%);
+  --we-panel-soft:linear-gradient(180deg,rgba(255,255,255,.92),rgba(185,212,247,.95));
+  --we-bevel:inset 0 0 0 2px rgba(43,92,184,.4),inset 0 2px 0 rgba(255,255,255,.9),inset 0 -3px 0 rgba(13,51,128,.35);
+  --shadow:4px 4px 0 rgba(4,22,61,.35);
+  --shadow-sm:3px 3px 0 rgba(4,22,61,.3);
+}
+
+/* sharp corners everywhere: PS1 menus have no rounded cards */
+*,*::before,*::after{border-radius:0!important}
+body{font-size:17px;letter-spacing:.2px;background:
+  radial-gradient(ellipse 90% 55% at 50% -5%,rgba(43,92,184,.5),transparent 60%),
+  linear-gradient(180deg,#020d33,var(--bg-primary) 40%)}
+[data-theme="light"] body{background:linear-gradient(180deg,#7fb2ff,var(--bg-primary) 45%)}
+body::before{display:none}
+/* subtle CRT scanlines, text stays readable */
+body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:9998;
+  background:repeating-linear-gradient(180deg,rgba(0,0,0,.10) 0 1px,transparent 1px 3px)}
+::selection{background:#ffd400;color:#04163d}
+::-webkit-scrollbar{width:12px;height:12px}
+::-webkit-scrollbar-track{background:#04163d}
+::-webkit-scrollbar-thumb{background:#2b5cb8;border:2px solid #04163d}
+button,a,input,select,textarea{font-family:var(--font-condensed)}
+:focus-visible{outline:3px solid #ffd400;outline-offset:1px}
+
+/* ---------- panels: blue gradient + bevel, like WE3 windows ---------- */
+.card,.match-card,.leaderboard,.chart-card,.data-card,.user-card,.wallet-card,
+.ach-card,.se-card,.hof-highlight-card,.monthly-stat-card,.stat-summary-card,
+.smart-lb-card,.bet-slip,.settle-panel,.table-wrap,.modal,.confirm-dialog,
+.hero,.points-banner,.wallet-hero,.ach-summary,.profile-header,.bet-user-block,
+.mpm-user-block,.se-panel,.hist-table-wrap{
+  background:var(--we-panel-soft)!important;
+  border:2px solid var(--border)!important;
+  box-shadow:var(--we-bevel),var(--shadow-sm);
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.card:hover,.match-card:hover,.user-card:hover,.wallet-card:hover,.ach-card:hover{
+  transform:none;border-color:#ffd400!important;box-shadow:var(--we-bevel),var(--shadow)}
+.card-title,.leaderboard-title,.chart-section-hd,.section-title,.se-panel-title,
+.settle-panel-title,.bet-slip-title,.wps-title{
+  font-family:var(--font-condensed);text-transform:uppercase;letter-spacing:1.5px;
+  color:#ffd400}
+[data-theme="light"] .card-title,[data-theme="light"] .section-title,
+[data-theme="light"] .leaderboard-title{color:#0d3380}
+.section-title .icon{filter:saturate(1.2)}
+
+/* ---------- navigation = main menu ---------- */
+.nav{background:linear-gradient(180deg,#0d3380,#04163d);border-bottom:3px solid #ffd400;
+  box-shadow:0 3px 0 rgba(0,0,0,.5);backdrop-filter:none}
+[data-theme="light"] .nav{background:linear-gradient(180deg,#2b5cb8,#0d3380)}
+.nav-logo{font-family:var(--font-display);font-size:15px;color:#ffd400;
+  text-shadow:2px 2px 0 #000;letter-spacing:0}
+.nav-logo span{font-size:20px}
+.nav-tab{color:#cfe2fa;font-size:16px;font-weight:700;letter-spacing:1px;
+  border:2px solid transparent;padding:8px 14px;min-height:44px}
+.nav-tab::before{content:'▶ ';color:transparent}
+.nav-tab:hover{background:rgba(255,212,0,.14);color:#ffd400}
+.nav-tab:hover::before{color:#ffd400}
+.nav-tab.active{background:var(--we-select);color:#04163d;border-color:#fff3b0;
+  box-shadow:inset 0 -3px 0 rgba(0,0,0,.35)}
+.nav-tab.active::before{color:#c40000}
+.theme-btn,.hamburger{background:#08245e;border:2px solid var(--border);color:#ffd400;
+  min-width:44px;min-height:44px}
+.theme-btn:hover{border-color:#ffd400;color:#ffd400}
+.hamburger span{background:#ffd400}
+.auth-userbox,.auth-nav{color:#cfe2fa}
+.role-badge,.role-chip{border:2px solid currentColor;text-transform:uppercase;letter-spacing:1px}
+
+/* ---------- titles: pixel display type ---------- */
+.page-title,.hero-title{font-family:var(--font-display);line-height:1.35;
+  font-size:clamp(20px,4vw,34px);color:#ffd400;background:none;
+  -webkit-text-fill-color:#ffd400;text-shadow:3px 3px 0 #000;letter-spacing:0}
+[data-theme="light"] .page-title,[data-theme="light"] .hero-title{
+  color:#0d3380;-webkit-text-fill-color:#0d3380;text-shadow:3px 3px 0 rgba(255,212,0,.8)}
+.page-subtitle,.hero-sub{color:var(--text-secondary);font-size:17px;text-transform:uppercase;letter-spacing:1px}
+.hero{border:3px solid #ffd400!important}
+.hero::before{content:'⚽';opacity:.07}
+.hero-stat-val,.stat-value{font-family:var(--font-display);font-size:clamp(18px,3vw,28px);
+  color:#ffd400;text-shadow:2px 2px 0 #000}
+[data-theme="light"] .hero-stat-val,[data-theme="light"] .stat-value{color:#0d3380;text-shadow:2px 2px 0 rgba(255,212,0,.8)}
+.stat-label,.hero-stat-lbl{color:var(--text-secondary);letter-spacing:1.5px}
+.page.active{animation:weMenuIn .18s steps(3,end)}
+@keyframes weMenuIn{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}
+
+/* ---------- buttons: menu commands ---------- */
+.btn{border:2px solid var(--border);font-size:16px;font-weight:700;letter-spacing:1px;
+  min-height:44px;box-shadow:inset 0 2px 0 rgba(255,255,255,.25),inset 0 -3px 0 rgba(0,0,0,.4),3px 3px 0 rgba(0,0,0,.45)}
+.btn:active{transform:translate(2px,2px);box-shadow:inset 0 -2px 0 rgba(0,0,0,.4)}
+.btn-primary{background:var(--we-select);color:#04163d;border-color:#fff3b0}
+.btn-primary:hover{background:linear-gradient(180deg,#fff3b0,#ffd400);color:#04163d}
+.btn-secondary{background:linear-gradient(180deg,#14409c,#08245e);color:#eaf2ff}
+[data-theme="light"] .btn-secondary{background:linear-gradient(180deg,#fff,#b9d4f7);color:#04163d}
+.btn-secondary:hover{border-color:#ffd400;color:#ffd400}
+[data-theme="light"] .btn-secondary:hover{color:#0d3380}
+.btn-danger{background:linear-gradient(180deg,#c40000,#7d0000);color:#fff;border-color:#ff8a8a}
+.btn-warning{background:linear-gradient(180deg,#ffb300,#c77400);color:#04163d;border-color:#ffe082}
+.btn-icon{background:#08245e;border:2px solid var(--border);color:#cfe2fa;min-width:44px;min-height:44px}
+.btn-icon:hover{border-color:#ffd400;color:#ffd400}
+.btn-sm{min-height:38px}
+
+/* ---------- forms: memory-card data entry ---------- */
+.form-control,.auth-input,.score-input,.exact-score-input,.stake-input,.mpm-score-in{
+  background:#020d33;border:2px solid var(--border);color:#eaf2ff;font-size:17px;
+  box-shadow:inset 0 3px 0 rgba(0,0,0,.6)}
+[data-theme="light"] .form-control,[data-theme="light"] .auth-input,
+[data-theme="light"] .score-input{background:#fff;color:#04163d}
+.form-control:focus,.auth-input:focus{border-color:#ffd400;box-shadow:inset 0 3px 0 rgba(0,0,0,.6),0 0 0 2px rgba(255,212,0,.4)}
+.form-label,.auth-label{color:#ffd400;letter-spacing:1.5px;font-size:14px}
+[data-theme="light"] .form-label,[data-theme="light"] .auth-label{color:#0d3380}
+select.form-control option{background:#04163d;color:#eaf2ff}
+
+/* ---------- tables: league standings ---------- */
+table{background:transparent}
+thead{background:linear-gradient(180deg,#14409c,#08245e)}
+th{color:#ffd400!important;text-transform:uppercase;letter-spacing:1px;font-family:var(--font-condensed)}
+tbody tr:nth-child(even){background:rgba(43,92,184,.16)}
+tbody tr:hover{background:rgba(255,212,0,.16)!important}
+td{border-bottom:1px solid rgba(127,178,255,.25)}
+
+/* ---------- matches & predictions: team-select framing ---------- */
+.match-card{padding:0;overflow:hidden}
+.match-header{background:linear-gradient(180deg,#14409c,#08245e);border-bottom:2px solid #ffd400;padding:10px 14px}
+.match-teams{font-family:var(--font-condensed);font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.team-name{font-size:19px}
+.match-vs{font-family:var(--font-display);font-size:11px;color:#ffd400;text-shadow:2px 2px 0 #000}
+.match-score,.result-strip-score{font-family:var(--font-display);color:#ffd400;text-shadow:2px 2px 0 #000}
+.match-status-badge,.match-settled-badge,.pred-locked-badge,.season-badge,.stat-chip,
+.chip-green,.chip-red,.chip-yellow,.chip-blue,.chip-gold,.odds-pill,.risk-chip,
+.fav-market-chip,.ach-legend-chip,.users-stat-chip,.wallet-demo-badge,.se-tag{
+  border:2px solid currentColor;text-transform:uppercase;letter-spacing:1px;font-weight:700}
+.status-upcoming{color:#37d67a}.status-finished{color:#a9c6f5}
+.outcome-btn,.bet-option,.goals-line-btn,.risk-btn,.mpm-type-btn,.bet-mkt-tab,.tab-pill,.ptab{
+  background:linear-gradient(180deg,#0d3380,#04163d);border:2px solid var(--border);
+  color:#eaf2ff;font-family:var(--font-condensed);font-weight:700;min-height:44px}
+.outcome-btn:hover,.bet-option:hover,.tab-pill:hover,.ptab:hover{border-color:#ffd400;color:#ffd400}
+.outcome-btn.selected,.bet-option.selected,.tab-pill.active,.ptab.active,.bet-mkt-tab.active{
+  background:var(--we-select)!important;color:#04163d!important;border-color:#fff3b0!important}
+.outcome-btn.selected::before,.bet-option.selected::before{content:'▶ ';color:#c40000}
+.odds-pill-val{color:#ffd400;font-family:var(--font-display);font-size:11px}
+.prediction-dist{border:2px solid var(--border)}
+.pred-dist-home{background:#2b5cb8}.pred-dist-draw{background:#7d9cd6}.pred-dist-away{background:#c40000}
+
+/* ---------- rankings / leaderboard: standings screen ---------- */
+.lb-row,.hof-entry,.plb-rank,.history-item,.settle-row{border-bottom:1px solid rgba(127,178,255,.25)}
+.lb-row:hover,.hof-entry:hover{background:rgba(255,212,0,.14)}
+.rank-badge,.lb-rank,.hof-pos{font-family:var(--font-display);font-size:12px;color:#ffd400;text-shadow:2px 2px 0 #000}
+.rank-1,.plb-rank-1{color:#ffd400}.rank-2,.plb-rank-2{color:#eaf2ff}.rank-3,.plb-rank-3{color:#ff9d5c}
+.lb-bar,.progress-wrap,.wallet-progress-wrap,.ach-progress{background:#020d33;border:2px solid var(--border)}
+.lb-bar-exact,.progress-fill,.wallet-progress-fill,.ach-progress-bar,.smart-score-fill{
+  background:repeating-linear-gradient(90deg,#ffd400 0 8px,#e6b800 8px 10px)}
+.champion-badge,.roi-champion-badge,.badge-best{background:var(--we-select);color:#04163d;
+  border:2px solid #fff3b0;text-transform:uppercase;font-weight:700;letter-spacing:1px}
+
+/* ---------- charts: radar-screen framing ---------- */
+.chart-card{position:relative}
+.chart-wrap{background:
+  radial-gradient(circle at 50% 50%,rgba(127,178,255,.14),transparent 65%),
+  repeating-radial-gradient(circle at 50% 50%,transparent 0 34px,rgba(127,178,255,.12) 34px 35px);
+  border:2px solid rgba(127,178,255,.35)}
+.month-card{background:var(--we-panel-soft);border:2px solid var(--border)}
+
+/* ---------- data page: memory card ---------- */
+.data-card{position:relative}
+.data-card::before{content:'▮▮';position:absolute;top:6px;right:10px;color:#7fb2ff;letter-spacing:2px}
+.data-icon{filter:saturate(1.3)}
+.data-title{text-transform:uppercase;letter-spacing:1px;color:#ffd400}
+[data-theme="light"] .data-title{color:#0d3380}
+
+/* ---------- achievements: trophy cabinet ---------- */
+.ach-card-icon{filter:drop-shadow(3px 3px 0 rgba(0,0,0,.6))}
+.ach-card-name{text-transform:uppercase;letter-spacing:.5px}
+.ach-celebrate-overlay{background:rgba(0,6,28,.88)}
+.ach-celebrate-card{background:var(--we-panel);border:3px solid #ffd400;box-shadow:var(--we-bevel),6px 6px 0 rgba(0,0,0,.6)}
+.ach-summary-ring{border:3px solid #ffd400}
+
+/* ---------- modal & toast: game dialog windows ---------- */
+.modal-overlay{background:rgba(0,6,28,.82);backdrop-filter:none}
+.modal{border:3px solid #7fb2ff!important}
+.modal-header{background:linear-gradient(180deg,#14409c,#08245e);border-bottom:2px solid #ffd400}
+.modal-title{font-family:var(--font-display);font-size:13px;color:#ffd400;text-shadow:2px 2px 0 #000;line-height:1.5}
+.modal-close{background:#c40000;color:#fff;border:2px solid #ff8a8a;min-width:44px;min-height:44px}
+.toast{background:var(--we-panel);border:2px solid #ffd400;color:#eaf2ff;
+  box-shadow:var(--we-bevel),4px 4px 0 rgba(0,0,0,.6);font-family:var(--font-condensed);font-size:16px}
+.toast-error{border-color:#ff5252}.toast-success{border-color:#37d67a}
+.empty-state,.ach-empty,.hist-empty,.mpred-empty,.se-empty{color:var(--text-secondary);
+  border:2px dashed var(--border);text-transform:uppercase;letter-spacing:1px}
+
+/* ---------- auth = title screen / main menu ---------- */
+.auth-screen{background:
+  radial-gradient(ellipse 80% 50% at 50% 0%,rgba(43,92,184,.65),transparent 60%),
+  linear-gradient(180deg,#020d33,#00061c)}
+[data-theme="light"] .auth-screen{background:linear-gradient(180deg,#7fb2ff,#cfe2fa)}
+.auth-orb{display:none}
+.auth-card{background:var(--we-panel)!important;border:3px solid #7fb2ff;
+  box-shadow:var(--we-bevel),8px 8px 0 rgba(0,0,0,.6);backdrop-filter:none;
+  -webkit-backdrop-filter:none;animation:weMenuIn .2s steps(3,end)}
+[data-theme="light"] .auth-card{background:var(--we-panel)!important}
+.auth-card::after{content:'○ OK    × BACK    △ HELP';display:block;text-align:center;
+  margin-top:18px;font-family:var(--font-display);font-size:9px;color:#7fb2ff;letter-spacing:1px}
+.auth-logo{background:var(--we-select);border:3px solid #fff3b0;box-shadow:4px 4px 0 rgba(0,0,0,.55);
+  animation:none}
+.auth-brand-name{font-family:var(--font-display);font-size:20px;color:#ffd400;
+  text-shadow:3px 3px 0 #000;line-height:1.5}
+[data-theme="light"] .auth-brand-name{color:#0d3380;text-shadow:3px 3px 0 rgba(255,212,0,.8)}
+.auth-brand-sub{color:#a9c6f5;letter-spacing:2px}
+[data-theme="light"] .auth-brand-sub{color:#1d4390}
+.auth-tabs{background:#020d33;border:2px solid var(--border);padding:0}
+[data-theme="light"] .auth-tabs{background:#b9d4f7}
+.auth-tab{color:#a9c6f5;font-size:16px;min-height:44px}
+.auth-tab.active{color:#04163d}
+.auth-tab-indicator{background:var(--we-select);top:0;left:0;height:100%;width:50%;
+  box-shadow:inset 0 -3px 0 rgba(0,0,0,.35)}
+.auth-submit{background:var(--we-select);color:#04163d;border:2px solid #fff3b0;
+  font-family:var(--font-condensed);font-weight:700;font-size:19px;letter-spacing:2px;
+  text-transform:uppercase;min-height:52px;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.6),inset 0 -4px 0 rgba(0,0,0,.35),4px 4px 0 rgba(0,0,0,.55)}
+.auth-submit::before{content:'▶ ';color:#c40000}
+.auth-submit:hover{filter:brightness(1.06)}
+.auth-submit:active{transform:translate(2px,2px)}
+.auth-theme-btn{background:#08245e;border:2px solid var(--border);color:#ffd400;backdrop-filter:none}
+.auth-theme-btn:hover{border-color:#ffd400;transform:none}
+.auth-switch-hint a{color:#ffd400;text-decoration:underline;cursor:pointer}
+[data-theme="light"] .auth-switch-hint a{color:#0d3380}
+.auth-error{color:#ff8a8a}.auth-warning{border:2px solid #ffb300;color:#ffd400;background:rgba(255,179,0,.12)}
+
+/* ---------- seasons / experts ---------- */
+.se-card-head{background:linear-gradient(180deg,#14409c,#08245e);border-bottom:2px solid #ffd400}
+.se-card-name{text-transform:uppercase;letter-spacing:1px}
+.se-live-dot{background:#37d67a;box-shadow:0 0 0 2px rgba(55,214,122,.35)}
+.se-pick-correct{color:#37d67a}.se-pick-wrong{color:#ff5252}
+.se-submit-btn{background:var(--we-select);color:#04163d;border:2px solid #fff3b0;font-weight:700}
+
+/* ---------- mobile: menu stacks, big tap targets ---------- */
+@media(max-width:680px){
+  body{font-size:16px}
+  .nav-tabs.open{background:linear-gradient(180deg,#08245e,#04163d);border-bottom:3px solid #ffd400;padding:8px}
+  .nav-tab{text-align:left;width:100%}
+  .main{padding:18px 12px}
+  .hero{padding:20px 16px}
+  .btn{width:auto}
+  .modal{margin:10px}
+  .auth-card{padding:24px 18px 20px}
+  .auth-brand-name{font-size:16px}
+  .table-wrap{overflow-x:auto}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  body::after{display:none}
+}

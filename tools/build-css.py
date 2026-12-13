@@ -4,7 +4,7 @@ Run after editing any source CSS:  python3 tools/build-css.py
 Then bump the ?v= hash for bundle.min.css in index.html (script prints it)."""
 import hashlib, pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SOURCES = ["style.css", "auth.css", "achievements.css", "seasons.css"]
+SOURCES = ["style.css", "auth.css", "achievements.css", "seasons.css", "we3.css"]
 
 def minify(css: str) -> str:
     css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)          # comments
