@@ -30,9 +30,8 @@
   var ACCOUNTS_KEY = 'footballiq_accounts';
   var SESSION_KEY  = 'footballiq_session';
 
-  // Default bootstrap admin — created once on a fresh install so that
-  // there is always someone able to assign VIP roles.
-  var DEFAULT_ADMIN = { username: 'admin', password: 'admin123' };
+  // No default/bootstrap admin: the FIRST account registered in a fresh
+  // browser becomes the admin (see signup). No hardcoded credentials.
 
   // Number of predictions a regular user must submit for a match before
   // that match's VIP predictions unlock. Mirrors the multi-prediction cap.
@@ -127,30 +126,25 @@
     else { try { localStorage.removeItem(SESSION_KEY); } catch (e) {} }
   }
 
-  // Seed a default admin on a fresh install so VIP roles can be granted.
-  function ensureBootstrapAdmin() {
-    var accounts = getAccounts();
-    if (accounts.length) return Promise.resolve();
-    var salt = randomSalt();
-    return hashPassword(DEFAULT_ADMIN.password, salt).then(function (h) {
-      accounts.push({
-        id: 'acc_admin',
-        fullName: 'Administrator',
-        username: DEFAULT_ADMIN.username,
-        salt: salt, hash: h.hash, algo: h.algo,
-        role: 'admin',
-        userId: null,           // admin is not a player profile
-        isDefaultAdmin: true,
-        createdAt: new Date().toISOString()
-      });
-      setAccounts(accounts);
-    });
+  // Fresh install = no accounts yet. The first signup becomes admin.
+  function isFreshInstall() {
+    return getAccounts().length === 0;
   }
 
-  // True when only the untouched bootstrap admin exists (first run).
-  function isFreshInstall() {
-    var a = getAccounts();
-    return a.length === 1 && a[0].isDefaultAdmin === true;
+  // Remove every login account linked to a player (user deletion / reset).
+  function removeAccountsForUser(userId) {
+    var before = getAccounts();
+    var after = before.filter(function (a) { return a.userId !== userId; });
+    if (after.length !== before.length) setAccounts(after);
+    var sess = getSession();
+    if (sess && sess.userId === userId) setSession(null);
+    return before.length - after.length;
+  }
+
+  // Wipe all accounts + session (full data reset).
+  function clearAllAccounts() {
+    try { localStorage.removeItem(ACCOUNTS_KEY); } catch (e) {}
+    setSession(null);
   }
 
   // ----------------------------------------------------------
@@ -182,7 +176,9 @@
       ? db.matches.filter(function (x) { return x.id === matchId; })[0] : null;
     if (!m) return false;
     if (m.status === 'finished') return false;
-    return !(m.date && Date.now() > new Date(m.date).getTime());
+    var ko = m.date ? ((window.Clock && Clock.parseMatchDate) ? Clock.parseMatchDate(m.date) : new Date(m.date).getTime()) : 0;
+    var nowMs = (window.Clock && Clock.now) ? Clock.now() : Date.now();
+    return !(ko && nowMs > ko);
   }
 
   function predictionCount(matchId, userId) {
@@ -279,13 +275,15 @@
 
     var form = $('authSignupForm');
     _setBusy(form, true);
+    var isFirstAccount = getAccounts().length === 0;
+    var newRole = isFirstAccount ? 'admin' : 'regular';
     var salt = randomSalt();
     hashPassword(password, salt).then(function (h) {
       // 1) Create the player profile in the main data store (regular + $100 wallet).
       var newId = (typeof generateUserId === 'function')
         ? generateUserId()
         : ('u' + Date.now().toString(36));
-      db.users.push({ id: newId, name: fullName, balance: 100, initialBalance: 100, role: 'regular', username: username });
+      db.users.push({ id: newId, name: fullName, balance: 100, initialBalance: 100, role: newRole, username: username });
       db.userManagement = true;   // we now manage the roster explicitly
       if (typeof save === 'function') save();
 
@@ -296,7 +294,7 @@
         fullName: fullName,
         username: username,
         salt: salt, hash: h.hash, algo: h.algo,
-        role: 'regular',
+        role: newRole,
         userId: newId,
         createdAt: new Date().toISOString()
       });
@@ -305,7 +303,9 @@
       // 3) Log them straight in.
       _setBusy(form, false);
       loginSuccess(username);
-      if (typeof toast === 'function') toast('Welcome, ' + esc(fullName) + '! Your $100 demo wallet is ready.', 'success');
+      if (typeof toast === 'function') toast(isFirstAccount
+        ? 'Welcome, ' + esc(fullName) + '! You are the admin of this browser.'
+        : 'Welcome, ' + esc(fullName) + '! Your $100 demo wallet is ready.', 'success');
     });
   }
 
@@ -408,9 +408,16 @@
   }
 
   function renderFreshInstallHint() {
-    // Default admin credentials are intentionally not displayed.
     var existing = $('authAdminHint');
-    if (existing) existing.remove();
+    if (!isFreshInstall()) { if (existing) existing.remove(); return; }
+    if (existing) return;
+    var form = $('authSignupForm');
+    if (!form || !form.parentNode) return;
+    var hint = document.createElement('div');
+    hint.id = 'authAdminHint';
+    hint.className = 'auth-switch-hint';
+    hint.textContent = 'First account created in this browser becomes the admin.';
+    form.parentNode.insertBefore(hint, form);
   }
 
   // Theme toggle on the auth screen — reuses app.js toggleTheme so the
@@ -436,17 +443,16 @@
   // BOOT
   // ----------------------------------------------------------
   function init() {
-    ensureBootstrapAdmin().then(function () {
-      var s = getSession();
-      if (s && findAccount(s.username)) {
-        hideAuth();
-        applyRoleUI();
-        if (typeof showPage === 'function') showPage(currentPageName());
-      } else {
-        setSession(null);
-        showAuth();
-      }
-    });
+    renderFreshInstallHint();
+    var s = getSession();
+    if (s && findAccount(s.username)) {
+      hideAuth();
+      applyRoleUI();
+      if (typeof showPage === 'function') showPage(currentPageName());
+    } else {
+      setSession(null);
+      showAuth();
+    }
   }
 
   // ----------------------------------------------------------
@@ -467,6 +473,9 @@
     lockedCellHtml: lockedCellHtml,
     canEditUser: canEditUser,
     setUserRole: setUserRole,
+    isFreshInstall: isFreshInstall,
+    removeAccountsForUser: removeAccountsForUser,
+    clearAllAccounts: clearAllAccounts,
     applyRoleUI: applyRoleUI,
     logout: logout
   };

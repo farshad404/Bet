@@ -30,17 +30,72 @@
     return true;
   }
 
+  // Offset (ms) of a timezone at a given epoch instant: wall - utc.
+  function _tzOffsetMs(epochMs, tz) {
+    var parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz || TZ, hourCycle: 'h23',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    }).formatToParts(new Date(epochMs));
+    var p = {};
+    parts.forEach(function (x) { p[x.type] = x.value; });
+    var wallAsUtc = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+    return wallAsUtc - Math.floor(epochMs / 1000) * 1000;
+  }
+
+  // Convert a wall-clock time in `tz` to the absolute epoch-ms instant.
+  // wallMs is the wall time encoded as if it were UTC (Date.UTC(...)).
+  function zonedWallToUtc(wallMs, tz) {
+    var guess = wallMs - _tzOffsetMs(wallMs, tz);
+    // Re-check offset at the guessed instant (DST edges); one pass is enough.
+    return wallMs - _tzOffsetMs(guess, tz);
+  }
+
+  var NAIVE_RE = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/;
+
+  // Parse a stored match date to epoch-ms. New values are ISO-UTC instants;
+  // legacy naive "YYYY-MM-DDTHH:mm" values were entered as Tehran wall time,
+  // so interpret them in Asia/Tehran (NOT the device timezone).
+  function parseMatchDate(v) {
+    if (v == null || v === '') return NaN;
+    if (typeof v === 'number') return v;
+    var m = NAIVE_RE.exec(String(v).trim());
+    if (m) {
+      return zonedWallToUtc(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)), TZ);
+    }
+    return Date.parse(v);
+  }
+
+  // datetime-local input value (Tehran wall time) -> ISO-UTC instant string.
+  function fromTehranInput(v) {
+    if (!v) return '';
+    var ms = parseMatchDate(v);
+    return isNaN(ms) ? '' : new Date(ms).toISOString();
+  }
+
+  // Stored match date -> datetime-local input value in Tehran wall time.
+  function toTehranInputValue(v) {
+    var ms = parseMatchDate(v);
+    if (isNaN(ms)) return '';
+    var parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: TZ, hourCycle: 'h23',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit'
+    }).formatToParts(new Date(ms));
+    var p = {};
+    parts.forEach(function (x) { p[x.type] = x.value; });
+    return p.year + '-' + p.month + '-' + p.day + 'T' + p.hour + ':' + p.minute;
+  }
+
   // Parse the two supported API shapes into epoch-ms.
   function _extractMs(json) {
     if (!json) return NaN;
     if (typeof json.unixtime === 'number') return json.unixtime * 1000;      // worldtimeapi
     if (json.utc_datetime) return Date.parse(json.utc_datetime);             // worldtimeapi
     if (json.dateTime) {                                                     // timeapi.io (local Tehran ISO, no tz)
-      // timeapi.io returns local Tehran time without an offset; pair it with
-      // its own offset if present, else treat the value as already-correct
-      // wall time and rely on Date.parse + the displayed tz.
-      var ms = Date.parse(json.dateTime + (json.dateTime.indexOf('Z') === -1 && /[+-]\d\d:?\d\d$/.test(json.dateTime) === false ? 'Z' : ''));
-      return ms;
+      // BUG FIX: dateTime is Tehran WALL time. Appending 'Z' (the old code)
+      // read it as UTC and put the clock ~3.5h ahead. Convert properly.
+      return parseMatchDate(json.dateTime);
     }
     return NaN;
   }
@@ -53,8 +108,8 @@
 
   function sync() {
     var endpoints = [
-      { url: 'https://timeapi.io/api/Time/current/zone?timeZone=Asia/Tehran', name: 'timeapi.io' },
-      { url: 'https://worldtimeapi.org/api/timezone/Asia/Tehran',             name: 'worldtimeapi' }
+      { url: 'https://worldtimeapi.org/api/timezone/Asia/Tehran',             name: 'worldtimeapi' },
+      { url: 'https://timeapi.io/api/Time/current/zone?timeZone=Asia/Tehran', name: 'timeapi.io' }
     ];
     function attempt(i) {
       if (i >= endpoints.length) {
@@ -82,7 +137,7 @@
     catch (e) { return new Intl.DateTimeFormat('en-GB', opts); }
   }
   function tehran(dateLike, opts) {
-    var d = (dateLike instanceof Date) ? dateLike : new Date(dateLike);
+    var d = (dateLike instanceof Date) ? dateLike : new Date(parseMatchDate(dateLike));
     if (isNaN(d.getTime())) return '—';
     return _fmt(opts || { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(d) + ' (Tehran)';
   }
@@ -91,7 +146,7 @@
   function matchPhase(match) {
     if (!match) return { phase: 'pre', ms: 0, text: '' };
     if (match.status === 'finished') return { phase: 'finished', ms: 0, text: 'Finished' };
-    var ko = match.date ? new Date(match.date).getTime() : 0;
+    var ko = match.date ? parseMatchDate(match.date) : 0;
     if (!ko) return { phase: 'pre', ms: 0, text: '' };
     var diff = ko - now();
     if (diff <= 0) return { phase: 'live', ms: diff, text: 'LIVE' };
@@ -116,6 +171,9 @@
     isSynced: function () { return synced; },
     source: function () { return source; },
     sync: sync,
+    parseMatchDate: parseMatchDate,
+    fromTehranInput: fromTehranInput,
+    toTehranInputValue: toTehranInputValue,
     tehran: tehran,
     matchPhase: matchPhase,
     countdownText: countdownText

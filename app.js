@@ -29,48 +29,87 @@ function defaultData() {
   };
 }
 
+// Corrected real-world now (Clock module) — every lock uses this one clock.
+function realNowMs() { return (window.Clock && Clock.now) ? Clock.now() : Date.now(); }
+// Stored match date -> epoch-ms (legacy naive values = Tehran wall time).
+function matchTimeMs(m) {
+  if (!m || !m.date) return NaN;
+  return (window.Clock && Clock.parseMatchDate) ? Clock.parseMatchDate(m.date) : new Date(m.date).getTime();
+}
+function isPlainObject(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+
+// Validate + normalize an imported/restored/loaded data object.
+// Throws Error with a clear message on invalid shape; fills defaults and
+// migrates legacy structures so no page breaks on missing fields.
+function normalizeData(input) {
+  if (!isPlainObject(input)) throw new Error('data is not an object');
+  if (!Array.isArray(input.users)) throw new Error('missing users list');
+  if (!Array.isArray(input.matches)) throw new Error('missing matches list');
+  const d = JSON.parse(JSON.stringify(input));
+  const userIds = new Set();
+  d.users.forEach((u, i) => {
+    if (!isPlainObject(u) || !u.id || typeof u.name !== 'string' || !u.name)
+      throw new Error('user #' + (i + 1) + ' is invalid');
+    if (userIds.has(u.id)) throw new Error('duplicate user id: ' + u.id);
+    userIds.add(u.id);
+    if (typeof u.balance !== 'number' || !isFinite(u.balance)) u.balance = 100;
+    if (typeof u.initialBalance !== 'number' || !isFinite(u.initialBalance)) u.initialBalance = 100;
+    if (!['admin', 'vip', 'regular'].includes(u.role)) u.role = 'regular';
+  });
+  const matchIds = new Set();
+  d.matches.forEach((m, i) => {
+    if (!isPlainObject(m) || !m.id || typeof m.homeTeam !== 'string' || typeof m.awayTeam !== 'string')
+      throw new Error('match #' + (i + 1) + ' is invalid');
+    if (matchIds.has(m.id)) throw new Error('duplicate match id: ' + m.id);
+    matchIds.add(m.id);
+    if (!['upcoming', 'finished'].includes(m.status)) m.status = 'upcoming';
+    if (m.date == null) m.date = '';
+  });
+  if (d.seasons !== undefined && !Array.isArray(d.seasons)) throw new Error('seasons must be a list');
+  d.seasons = (d.seasons || []).filter(x => isPlainObject(x) && x.id && x.name);
+  if (!d.seasons.length) d.seasons = [{ id: 'default', name: 'Season 1' }];
+  if (!d.seasons.some(x => x.id === d.currentSeason)) d.currentSeason = d.seasons[0].id;
+  ['predictions', 'bets', 'seasonPredictions', 'seasonBets', 'predSubmissions'].forEach(k => {
+    if (d[k] !== undefined && !isPlainObject(d[k])) throw new Error(k + ' must be an object');
+    if (!d[k]) d[k] = {};
+  });
+  // Legacy single-object predictions/bets -> arrays; drop orphan match refs.
+  for (const store of [d.predictions, d.bets]) {
+    for (const mid of Object.keys(store)) {
+      if (!isPlainObject(store[mid])) { delete store[mid]; continue; }
+      for (const uid of Object.keys(store[mid])) {
+        const v = store[mid][uid];
+        if (v && !Array.isArray(v)) store[mid][uid] = [v];
+        if (!Array.isArray(store[mid][uid])) delete store[mid][uid];
+      }
+    }
+  }
+  for (const season of Object.keys(d.seasonPredictions)) {
+    if (!isPlainObject(d.seasonPredictions[season])) d.seasonPredictions[season] = {};
+  }
+  for (const season of Object.keys(d.seasonBets)) {
+    if (!isPlainObject(d.seasonBets[season])) d.seasonBets[season] = {};
+  }
+  for (const season of Object.keys(d.predSubmissions)) {
+    if (!isPlainObject(d.predSubmissions[season])) d.predSubmissions[season] = {};
+  }
+  if (!['dark', 'light'].includes(d.theme)) d.theme = 'dark';
+  d.version = 2;
+  return d;
+}
+
 let db = load();
 
 function load() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultData();
-    const d = JSON.parse(raw);
-    // ensure structure
-    if (!d.seasons) d.seasons = [{ id:'default', name:'Season 1' }];
-    if (!d.currentSeason) d.currentSeason = 'default';
-    if (!d.predictions) d.predictions = {};
-    // MIGRATION: convert old single-object predictions to arrays
-    for (const mid in d.predictions) {
-      for (const uid in d.predictions[mid]) {
-        const val = d.predictions[mid][uid];
-        if (val && !Array.isArray(val)) {
-          // wrap legacy single prediction in an array
-          d.predictions[mid][uid] = [{ ...val, id: 'mp0', type: 'result' }];
-        }
-      }
-    }
-    // MIGRATION: ensure bets structure and all user entries are arrays (Part 4)
-    if (!d.bets) d.bets = {};
-    for (const mid in d.bets) {
-      for (const uid in d.bets[mid]) {
-        if (d.bets[mid][uid] && !Array.isArray(d.bets[mid][uid])) {
-          d.bets[mid][uid] = [d.bets[mid][uid]];
-        }
-      }
-    }
-    if (!d.users || d.users.length === 0) d.users = defaultData().users;
+    const d = normalizeData(JSON.parse(raw));
+    if (!d.users.length) d.users = defaultData().users;
     // ensure 16 users only when admin hasn't taken over user management
     if (!d.userManagement) {
-      while (d.users.length < 16) d.users.push({ id:'u'+d.users.length, name:'Player '+(d.users.length+1), balance:100, initialBalance:100 });
+      while (d.users.length < 16) d.users.push({ id:'u'+d.users.length, name:'Player '+(d.users.length+1), balance:100, initialBalance:100, role:'regular' });
     }
-    // migrate: add wallet fields to any user missing them
-    d.users.forEach(u => {
-      if (u.balance === undefined) u.balance = 100;
-      if (u.initialBalance === undefined) u.initialBalance = 100;
-      // PART 1: every user has a role. Legacy users default to "regular".
-      if (u.role === undefined) u.role = 'regular';
-    });
     return d;
   } catch(e) { return defaultData(); }
 }
@@ -178,7 +217,7 @@ function getMonthlyStats() {
   const map = {};
   const finished = db.matches.filter(m=>m.status==='finished');
   for (const m of finished) {
-    const d = new Date(m.date);
+    const d = new Date(matchTimeMs(m));
     const key = d.getFullYear()+'-'+(d.getMonth()+1).toString().padStart(2,'0');
     if (!map[key]) map[key] = { label: d.toLocaleString('default',{month:'short',year:'numeric'}), matches:0, outCorrect:0, exactCorrect:0, total:0 };
     map[key].matches++;
@@ -419,7 +458,7 @@ function renderMatches() {
 function renderMatchCard(m) {
   const dist = getPredDist(m.id);
   const seasonName = (db.seasons.find(s=>s.id===m.seasonId)||{name:''}).name;
-  const dateStr = m.date ? new Date(m.date).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'}) : '—';
+  const dateStr = m.date ? new Date(matchTimeMs(m)).toLocaleDateString('en-GB',{timeZone:'Asia/Tehran',weekday:'short',day:'numeric',month:'short',year:'numeric'}) : '—';
   const hPct = dist.total>0 ? Math.round(dist.home/dist.total*100) : 0;
   const dPct = dist.total>0 ? Math.round(dist.draw/dist.total*100) : 0;
   const aPct = dist.total>0 ? Math.round(dist.away/dist.total*100) : 0;
@@ -491,7 +530,9 @@ function saveMatch() {
   const id = document.getElementById('editMatchId').value;
   const homeTeam = document.getElementById('homeTeam').value.trim();
   const awayTeam = document.getElementById('awayTeam').value.trim();
-  const matchDate = document.getElementById('matchDate').value;
+  const matchDateRaw = document.getElementById('matchDate').value;
+  // Input is Tehran wall time; store the absolute instant (ISO-UTC).
+  const matchDate = (window.Clock && Clock.fromTehranInput) ? Clock.fromTehranInput(matchDateRaw) : matchDateRaw;
   const status = document.getElementById('matchStatus').value;
   const category = document.getElementById('matchCategory').value.trim();
   const homeEmoji = document.getElementById('homeEmoji').value.trim();
@@ -548,7 +589,7 @@ function editMatch(id) {
   document.getElementById('editMatchId').value = m.id;
   document.getElementById('homeTeam').value = m.homeTeam;
   document.getElementById('awayTeam').value = m.awayTeam;
-  document.getElementById('matchDate').value = m.date||'';
+  document.getElementById('matchDate').value = (window.Clock && Clock.toTehranInputValue) ? Clock.toTehranInputValue(m.date) : (m.date||'');
   document.getElementById('matchStatus').value = m.status;
   document.getElementById('matchCategory').value = m.category||'';
   document.getElementById('homeEmoji').value = m.homeEmoji||'';
@@ -575,11 +616,28 @@ function editMatch(id) {
 function deleteMatch(id) {
   const m = db.matches.find(m=>m.id===id);
   if (!m) return;
-  confirm2('🗑️','Delete Match',`Delete "${m.homeTeam} vs ${m.awayTeam}"? This will also remove all predictions for this match.`,()=>{
-    db.matches = db.matches.filter(m=>m.id!==id);
+  confirm2('🗑️','Delete Match',`Delete "${m.homeTeam} vs ${m.awayTeam}"? Predictions, expert picks and bets for this match are removed and pending stakes are refunded.`,()=>{
+    // Refund every pending stake (Users store + per-season bet stores).
+    const refundFrom = (store) => {
+      const byUser = (store || {})[id] || {};
+      for (const uid in byUser) {
+        const user = db.users.find(u => u.id === uid);
+        (Array.isArray(byUser[uid]) ? byUser[uid] : [byUser[uid]]).forEach(bet => {
+          if (user && bet && bet.status === 'pending' && typeof bet.stake === 'number')
+            user.balance = parseFloat((user.balance + bet.stake).toFixed(2));
+        });
+      }
+    };
+    refundFrom(db.bets);
+    if (db.seasonBets) for (const season in db.seasonBets) refundFrom(db.seasonBets[season]);
+    db.matches = db.matches.filter(x=>x.id!==id);
     delete db.predictions[id];
+    if (db.bets) delete db.bets[id];
+    if (db.seasonPredictions) for (const season in db.seasonPredictions) delete db.seasonPredictions[season][id];
+    if (db.seasonBets) for (const season in db.seasonBets) delete db.seasonBets[season][id];
+    if (db.predSubmissions) for (const season in db.predSubmissions) delete db.predSubmissions[season][id];
     save();
-    toast('Match deleted','warn');
+    toast('Match deleted — pending stakes refunded','warn');
     renderPage(getCurrentPage());
   });
 }
@@ -614,13 +672,13 @@ function renderPredictionTable() {
     const actualOut = m.status==='finished' ? getActualOutcome(m) : null;
     html += `<tr>
       <td><strong>${escHtml(m.homeTeam)} vs ${escHtml(m.awayTeam)}</strong></td>
-      <td style="color:var(--text-secondary);white-space:nowrap">${m.date?new Date(m.date).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'—'}</td>
+      <td style="color:var(--text-secondary);white-space:nowrap">${m.date?new Date(matchTimeMs(m)).toLocaleDateString('en-GB',{timeZone:'Asia/Tehran',day:'numeric',month:'short'}):'—'}</td>
       <td>${m.status==='finished'?`<span class="stat-chip chip-green">✓ ${m.homeScore}-${m.awayScore}</span>`:`<span class="stat-chip chip-blue">Upcoming</span>`}</td>`;
 
     for (const u of db.users) {
       const rawPred = (db.predictions[m.id]||{})[u.id];
       const arr = Array.isArray(rawPred) ? rawPred : (rawPred ? [rawPred] : []);
-      const isLocked = m.status === 'finished' || (m.date && Date.now() > new Date(m.date).getTime());
+      const isLocked = m.status === 'finished' || (m.date && realNowMs() > matchTimeMs(m));
 
       // PART 1 — PREDICTION PRIVACY: a regular user cannot see a VIP user's
       // predictions for an upcoming match until they have fully submitted all
@@ -867,18 +925,34 @@ function openDeleteUserModal(uid) {
 }
 
 function _doDeleteUser(uid, withData) {
-  if (withData) {
-    for (const mid in db.predictions) {
-      delete db.predictions[mid][uid];
-    }
-    for (const mid in (db.bets || {})) {
-      delete db.bets[mid][uid];
-    }
-  }
+  // Full cleanup always: predictions, bets, wallet (with the profile),
+  // expert/season stores, submissions, achievements and the login account.
+  const wipeFrom = (store) => {
+    if (!store) return;
+    for (const mid in store) if (store[mid]) delete store[mid][uid];
+  };
+  wipeFrom(db.predictions);
+  wipeFrom(db.bets);
+  if (db.seasonPredictions) for (const season in db.seasonPredictions) wipeFrom(db.seasonPredictions[season]);
+  if (db.seasonBets) for (const season in db.seasonBets) wipeFrom(db.seasonBets[season]);
+  if (db.predSubmissions) for (const season in db.predSubmissions) wipeFrom(db.predSubmissions[season]);
+  // Season ownership: owned seasons become admin-managed, never orphaned.
+  (db.seasons || []).forEach(season => { if (season.ownerId === uid) delete season.ownerId; });
+  (db.matches || []).forEach(m => { if (m.createdBy === uid) delete m.createdBy; });
   db.users = db.users.filter(u => u.id !== uid);
   db.userManagement = true;
   save();
+  if (window.Achievements && window.Achievements.removeUser) window.Achievements.removeUser(uid);
+  else {
+    try {
+      const ach = JSON.parse(localStorage.getItem('footballiq_achievements') || '{}');
+      delete ach[uid];
+      localStorage.setItem('footballiq_achievements', JSON.stringify(ach));
+    } catch(e) {}
+  }
+  if (window.Auth && window.Auth.removeAccountsForUser) window.Auth.removeAccountsForUser(uid);
   closeModal('userDeleteModal');
+  toast('User and all their data deleted','warn');
   renderUsers();
 }
 
@@ -1423,17 +1497,18 @@ function importData(e) {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = evt => {
+    let data;
     try {
-      const data = JSON.parse(evt.target.result);
-      if (!data.users || !data.matches) { toast('Invalid data file','error'); return; }
-      confirm2('📥','Import Data','This will replace ALL current data. Are you sure?',()=>{
-        db = data;
-        save();
-        toast('Data imported ✓','success');
-        renderPage('dashboard');
-        showPage('dashboard');
-      });
-    } catch(err) { toast('Failed to parse JSON: '+err.message,'error'); }
+      data = normalizeData(JSON.parse(evt.target.result));
+    } catch(err) { toast('Invalid data file: ' + err.message, 'error'); return; }
+    confirm2('📥','Import Data','This will replace ALL current data. A backup of the current data is saved first. Are you sure?',()=>{
+      try { localStorage.setItem(BACKUP_KEY, JSON.stringify(db)); } catch(err) {}
+      db = data;
+      save();
+      toast('Data imported ✓ (previous data backed up)','success');
+      renderPage('dashboard');
+      showPage('dashboard');
+    });
   };
   reader.readAsText(file);
   e.target.value = '';
@@ -1447,23 +1522,37 @@ function backupData() {
 function restoreBackup() {
   const raw = localStorage.getItem(BACKUP_KEY);
   if (!raw) { toast('No backup found','warn'); return; }
-  confirm2('♻️','Restore Backup','Restore from last backup? Current data will be replaced.',()=>{
-    try {
-      db = JSON.parse(raw);
-      save();
-      toast('Backup restored ✓','success');
-      renderPage('dashboard');
-      showPage('dashboard');
-    } catch(e) { toast('Backup corrupted','error'); }
+  let data;
+  try {
+    data = normalizeData(JSON.parse(raw));
+  } catch(e) { toast('Backup is invalid: ' + e.message, 'error'); return; }
+  confirm2('♻️','Restore Backup','Restore from last backup? Current data will be replaced (kept as a pre-restore copy).',()=>{
+    try { localStorage.setItem(BACKUP_KEY + '_pre_restore', JSON.stringify(db)); } catch(err) {}
+    db = data;
+    save();
+    toast('Backup restored ✓','success');
+    renderPage('dashboard');
+    showPage('dashboard');
   });
 }
 
 function confirmReset() {
-  confirm2('🗑️','Reset All Data','This will permanently delete ALL matches, predictions, and stats. Users will be reset to defaults. This cannot be undone.',()=>{
+  confirm2('🗑️','Reset All Data','This permanently deletes ALL matches, predictions, bets, accounts and achievements in this browser and logs you out. The next account created becomes admin. This cannot be undone.',()=>{
     db = defaultData();
     save();
-    toast('All data has been reset','warn');
-    showPage('dashboard');
+    try {
+      localStorage.removeItem(BACKUP_KEY);
+      localStorage.removeItem(BACKUP_KEY + '_pre_restore');
+      localStorage.removeItem('footballiq_achievements');
+    } catch(e) {}
+    if (window.Auth && window.Auth.clearAllAccounts) window.Auth.clearAllAccounts();
+    else {
+      try {
+        localStorage.removeItem('footballiq_accounts');
+        localStorage.removeItem('footballiq_session');
+      } catch(e) {}
+    }
+    location.reload();
   });
 }
 
@@ -1730,7 +1819,7 @@ const MAX_BETS_PER_MATCH = 3;
 function mbIsMatchLocked(matchOrId) {
   const m = typeof matchOrId === 'object' ? matchOrId : db.matches.find(m => m.id === matchOrId);
   if (!m) return false;
-  return m.status === 'finished' || !!(m.date && Date.now() > new Date(m.date).getTime());
+  return m.status === 'finished' || !!(m.date && realNowMs() > matchTimeMs(m));
 }
 
 /* Read a user's bets for a match as a normalized array (never null). */
@@ -1806,8 +1895,8 @@ function openBetModal(matchId) {
 
   // PART 5: Lock betting if match has already started (date in past)
   if (m.date) {
-    const matchTime = new Date(m.date).getTime();
-    const now = Date.now();
+    const matchTime = matchTimeMs(m);
+    const now = realNowMs();
     if (now > matchTime) {
       confirm2('🔒','Match Has Started',
         `Betting is normally locked after kick-off. "${m.homeTeam} vs ${m.awayTeam}" started ${_relativeTime(matchTime)}. Allow bet anyway?`,
@@ -3265,7 +3354,7 @@ function _p5BuildMonthly() {
   for (const mid in (db.bets||{})) {
     const m = db.matches.find(m=>m.id===mid);
     if (!m || m.status!=='finished') continue;
-    const d = new Date(m.date);
+    const d = new Date(matchTimeMs(m));
     if (isNaN(d)) continue;
     const key = d.getFullYear()+'-'+(d.getMonth()+1).toString().padStart(2,'0');
     const lbl = d.toLocaleString('default',{month:'short',year:'numeric'});
@@ -3472,7 +3561,7 @@ function mpIsMatchLocked(matchOrId) {
   const m = mpResolveMatch(matchOrId);
   if (!m) return false;
   if (m.status === 'finished') return true;
-  return !!(m.date && Date.now() > new Date(m.date).getTime());
+  return !!(m.date && realNowMs() > matchTimeMs(m));
 }
 
 /* Read a user's predictions for a match as a normalized array (never null). */
@@ -3623,7 +3712,7 @@ function openMultiPredModal(matchId, userId) {
 }
 
 function _renderMultiPredBody(m) {
-  const isLocked = m.status === 'finished' || (m.date && Date.now() > new Date(m.date).getTime());
+  const isLocked = m.status === 'finished' || (m.date && realNowMs() > matchTimeMs(m));
   const usersToShow = _mpUserId ? [db.users.find(u => u.id === _mpUserId)] : db.users;
   _mpState = {};
 
@@ -3756,7 +3845,7 @@ function mpRemoveSlot(uid, idx) {
 function _reRenderSlots(uid) {
   const m = db.matches.find(m => m.id === _mpMatchId);
   if (!m) return;
-  const isLocked = m.status === 'finished' || (m.date && Date.now() > new Date(m.date).getTime());
+  const isLocked = m.status === 'finished' || (m.date && realNowMs() > matchTimeMs(m));
   const slotsEl = document.getElementById('mpSlots_' + uid);
   if (!slotsEl) return;
   slotsEl.innerHTML = _mpState[uid].length
@@ -3779,7 +3868,7 @@ function saveMultiPredictions() {
   if (!matchId) return;
   const m = db.matches.find(m => m.id === matchId);
   if (!m) return;
-  if (m.status === 'finished' || (m.date && Date.now() > new Date(m.date).getTime())) {
+  if (m.status === 'finished' || (m.date && realNowMs() > matchTimeMs(m))) {
     toast('Match has started — predictions are locked', 'warn');
     closeModal('multiPredModal');
     return;

@@ -800,15 +800,10 @@
       <div style="font-size:15px;font-weight:600;margin-bottom:6px">Delete <span id="udUserName"></span>?</div>
       <div style="font-size:13px;color:var(--text-muted);margin-bottom:20px">Choose what to remove:</div>
       <div class="flex gap-12" style="flex-direction:column">
-        <button class="btn btn-secondary" style="text-align:left;padding:12px 16px"
-          onclick="_doDeleteUser(document.getElementById('udUserId').value,false)">
-          <div style="font-weight:600">Remove Account Only</div>
-          <div style="font-size:11px;opacity:.65;margin-top:2px">Keeps all predictions &amp; bets intact</div>
-        </button>
         <button class="btn btn-danger" style="text-align:left;padding:12px 16px"
           onclick="_doDeleteUser(document.getElementById('udUserId').value,true)">
-          <div style="font-weight:600">Delete Account &amp; All Data</div>
-          <div style="font-size:11px;opacity:.65;margin-top:2px">Removes predictions, bets &amp; wallet history</div>
+          <div style="font-weight:600">Delete User &amp; All Data</div>
+          <div style="font-size:11px;opacity:.65;margin-top:2px">Removes login account, predictions, bets, wallet &amp; achievements</div>
         </button>
       </div>
     </div>
@@ -888,14 +883,14 @@
 </div>
 
 <!-- Application Script -->
-<script defer src="app.js?v=399ad2d6"></script>
+<script defer src="app.js?v=9450deb1"></script>
 <!-- PART 1 — Authentication / Roles / Privacy logic (loads after app.js) -->
-<script defer src="auth.js?v=24b4efdc"></script>
+<script defer src="auth.js?v=dee993c5"></script>
 <!-- PART 3 — Achievements & progression (loads last) -->
-<script defer src="achievements.js?v=ee5c24d1"></script>
+<script defer src="achievements.js?v=b1c0d652"></script>
 <!-- Real-world clock (Asia/Tehran) — loads before seasons.js -->
-<script defer src="clock.js?v=bcc0120a"></script>
+<script defer src="clock.js?v=df210862"></script>
 <!-- Season & prediction access control (loads after auth.js) -->
-<script defer src="seasons.js?v=c8144553"></script>
+<script defer src="seasons.js?v=a4085a20"></script>
 </body>
 </html>

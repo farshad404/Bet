@@ -67,11 +67,15 @@
   // A match is "locked" (kick-off passed / finished) — uses corrected real-world
   // time (Asia/Tehran via the Clock module) when available, else the device clock.
   function realNow() { return (window.Clock && Clock.now) ? Clock.now() : Date.now(); }
+  function matchKo(m) {
+    if (!m || !m.date) return 0;
+    return (window.Clock && Clock.parseMatchDate) ? Clock.parseMatchDate(m.date) : new Date(m.date).getTime();
+  }
   function matchStarted(matchId) {
     var m = getMatch(matchId);
     if (!m) return false;
     if (m.status === 'finished') return true;
-    return !!(m.date && realNow() > new Date(m.date).getTime());
+    return !!(m.date && realNow() > matchKo(m));
   }
 
   // ----------------------------------------------------------
@@ -495,7 +499,7 @@
   function matchRowHtml(m) {
     var unlocked = isExpertUnlocked(m.id);
     var uid = currentUid();
-    var date = m.date ? new Date(m.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '—';
+    var date = m.date ? new Date(matchKo(m)).toLocaleDateString('en-GB', { timeZone: 'Asia/Tehran', day: 'numeric', month: 'short' }) : '—';
     var statusChip = m.status === 'finished'
       ? '<span class="stat-chip chip-green">✓ ' + m.homeScore + '-' + m.awayScore + '</span>'
       : '<span class="stat-chip chip-blue">Upcoming</span>';
@@ -878,9 +882,9 @@
     // device-clock fallback
     if (!m) return { phase: 'pre', ms: 0, text: '' };
     if (m.status === 'finished') return { phase: 'finished', ms: 0, text: 'Finished' };
-    var ko = m.date ? new Date(m.date).getTime() : 0;
+    var ko = matchKo(m);
     if (!ko) return { phase: 'pre', ms: 0, text: '' };
-    var diff = ko - Date.now();
+    var diff = ko - realNow();
     return diff <= 0 ? { phase: 'live', ms: diff, text: 'LIVE' } : { phase: 'pre', ms: diff, text: '' };
   }
 
@@ -1199,7 +1203,7 @@
         var m = (typeof matchOrId === 'object') ? matchOrId : getMatch(matchOrId);
         if (!m) return _mbLock.apply(this, arguments);
         if (m.status === 'finished') return true;
-        return !!(m.date && realNow() > new Date(m.date).getTime());
+        return !!(m.date && realNow() > matchKo(m));
       };
       window.mbIsMatchLocked.__seWrapped = true;
     }
@@ -1210,7 +1214,7 @@
         var m = (typeof matchOrId === 'object') ? matchOrId : getMatch(matchOrId);
         if (!m) return _mpLock.apply(this, arguments);
         if (m.status === 'finished') return true;
-        return !!(m.date && realNow() > new Date(m.date).getTime());
+        return !!(m.date && realNow() > matchKo(m));
       };
       window.mpIsMatchLocked.__seWrapped = true;
     }

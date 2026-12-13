@@ -654,7 +654,13 @@
   // ----------------------------------------------------------
   // PUBLIC API
   // ----------------------------------------------------------
+  function removeUser(uid) {
+    var store = getStore();
+    if (store[uid]) { delete store[uid]; setStore(store); }
+  }
+
   window.Achievements = {
+    removeUser: removeUser,
     ACHIEVEMENTS: ACHIEVEMENTS,
     RARITY: RARITY,
     evaluateUser: evaluateUser,
