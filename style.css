@@ -28,9 +28,9 @@
   --shadow-sm: 0 4px 16px rgba(0,0,0,0.3);
   --transition: all 0.25s cubic-bezier(0.4,0,0.2,1);
   --nav-h: 68px;
-  --font-display: 'Bebas Neue', sans-serif;
+  --font-display: 'Press Start 2P', monospace;
   --font-condensed: 'Barlow Condensed', sans-serif;
-  --font-body: 'Barlow', sans-serif;
+  --font-body: 'Barlow Condensed', sans-serif;
 }
 [data-theme="light"] {
   --bg-primary: #f0f4fa;

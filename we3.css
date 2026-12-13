@@ -391,3 +391,41 @@ input[type="checkbox"],input[type="radio"]{accent-color:#ffd400;width:18px;heigh
   .nav-logo{font-size:13px}
   .profit-winner-name{font-size:12px}
 }
+
+/* ---------- typography: WE3 modern, one voice everywhere ----------
+   Pixel display (Press Start 2P) only for titles, logo and scores.
+   Condensed menu type (Barlow Condensed) for body, labels, tables,
+   buttons and inputs. Bebas Neue / Barlow removed from the load. */
+:root{
+  --font-display:'Press Start 2P',monospace;
+  --font-condensed:'Barlow Condensed','Arial Narrow',sans-serif;
+  --font-body:'Barlow Condensed','Arial Narrow',sans-serif;
+}
+body{font-family:var(--font-body);font-weight:500;font-size:18px;line-height:1.45}
+button,a,input,select,textarea,label{font-family:var(--font-condensed)}
+.btn,.nav-tab,.auth-submit,.stake-quick-btn,.bet-match-btn{
+  font-family:var(--font-condensed);font-weight:700;text-transform:uppercase;letter-spacing:1px}
+.form-control,input,select,textarea{font-size:17px;font-weight:600}
+th,td{font-family:var(--font-condensed);font-size:16px}
+th{font-weight:700}
+td{font-weight:500}
+.card-title,.section-title,.leaderboard-title,.chart-section-hd,
+.se-panel-title,.settle-panel-title,.bet-slip-title,.wps-title,
+.form-group label,.form-label,.auth-label,.stat-label,.hero-stat-label{
+  font-family:var(--font-condensed);font-weight:700;text-transform:uppercase;letter-spacing:1.5px}
+.page-title,.hero-title,.modal-title,.confirm-title,.nav-logo,
+.auth-brand-name,.wallet-hero-title,.profit-winner-name{
+  font-family:var(--font-display);text-transform:uppercase}
+.match-score,.result-strip-score,.hero-stat-val,.stat-value,
+.wallet-bal-value,.wallet-kpi-val,.wbal-current,.profit-winner-val,
+.rank-badge,.lb-rank,.rank-pos,.odds-pill-val,.match-vs{
+  font-family:var(--font-display)}
+/* scores, odds, money and tables: digits line up like a league table */
+table,.match-score,.result-strip-score,.stat-value,.hero-stat-val,
+.wallet-bal-value,.wallet-kpi-val,.odds-pill-val,.bet-slip-value,
+input[type="number"]{font-variant-numeric:tabular-nums}
+::placeholder{font-family:var(--font-condensed);letter-spacing:.5px}
+@media(max-width:680px){
+  body{font-size:17px}
+  th,td{font-size:15px}
+}
