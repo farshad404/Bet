@@ -171,13 +171,19 @@ function getAllUserStats() { return db.users.map(u => ({ user:u, stats:getUserSt
 // UI HELPERS
 // ==========================================
 function showPage(name) {
+  // Legacy routes after tab merges
+  if (name==='bethistory') name='methodlab';
+  if (name==='rankings') name='dashboard';
+  if (name==='data') { openDataSettings(); return; }
+  const names = ['dashboard','matches','methodlab','users'];
+  if (!names.includes(name)) name='dashboard';
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
   document.getElementById('page-'+name).classList.add('active');
   const tabs = document.querySelectorAll('.nav-tab');
-  const names = ['dashboard','matches','bethistory','methodlab','users','rankings','data'];
   const idx = names.indexOf(name);
   if (tabs[idx]) tabs[idx].classList.add('active');
+  document.querySelectorAll('.bottom-nav button').forEach(b=>b.classList.toggle('active', b.dataset.page===name));
 
   // hide user profile if navigating away
   if (name !== 'users') {
@@ -193,13 +199,14 @@ function showPage(name) {
 }
 
 function renderPage(name) {
-  if (name==='dashboard') renderDashboard();
+  if (name==='dashboard') { renderDashboard(); renderRankings(); }
   else if (name==='matches') renderMatches();
-  else if (name==='methodlab') { if (window.MethodLab) MethodLab.render(); }
-  else if (name==='bethistory') renderBetHistory();
+  else if (name==='methodlab') { if (window.MethodLab) MethodLab.render(); renderBetHistory(); }
   else if (name==='users') renderUsers();
-  else if (name==='rankings') renderRankings();
-  else if (name==='data') renderDataPage();
+}
+function openDataSettings() {
+  if (window.Auth && !Auth.isAdmin()) { toast('Access Denied — Data settings are admin-only.','error'); return; }
+  openModal('dataModal'); renderDataPage();
 }
 
 function openModal(id) {
@@ -282,32 +289,19 @@ function renderDashboard() {
     {val:totalMatches,lbl:'Matches'},{val:upcomingMatches,lbl:'Upcoming'},
     {val:allBets.length,lbl:'Bets'},{val:(db.methods||[]).length,lbl:'Methods'},
   ].map(s=>`<div class="hero-stat"><div class="hero-stat-val">${s.val}</div><div class="hero-stat-lbl">${s.lbl}</div></div>`).join('');
-  const rows = db.users.map(u=>({user:u,stats:getUserStats(u.id)})).filter(r=>r.stats.total>0);
-  const byProfit=[...rows].sort((x,y)=>y.stats.profit-x.stats.profit);
-  const byRoi=[...rows].sort((x,y)=>y.stats.roi-x.stats.roi);
-  const best=byProfit[0], bestRoi=byRoi[0];
   document.getElementById('dashStats').innerHTML = `
-    <div class="card card-sm"><div class="card-title">💰 Top Profit</div>
-      <div class="stat-value stat-name stat-accent">${best?escHtml(best.user.name):'—'}</div>
-      <div class="stat-label">${best?(best.stats.profit>=0?'+':'')+'$'+best.stats.profit.toFixed(2):'no settled bets'}</div></div>
-    <div class="card card-sm"><div class="card-title">📈 Best ROI</div>
-      <div class="stat-value stat-name" style="color:var(--accent3)">${bestRoi?escHtml(bestRoi.user.name):'—'}</div>
-      <div class="stat-label">${bestRoi?pct(bestRoi.stats.roi)+' settled ROI':'no settled bets'}</div></div>
     <div class="card card-sm"><div class="card-title">🏦 Total Profit</div>
       <div class="stat-value ${gs.totalProfit>=0?'stat-accent':''}" style="${gs.totalProfit<0?'color:var(--loss)':''}">${gs.totalProfit>=0?'+':''}$${gs.totalProfit.toFixed(2)}</div>
       <div class="stat-label">${gs.settled} settled · ${gs.pending} pending</div></div>
+    <div class="card card-sm"><div class="card-title">📈 Settled ROI</div>
+      <div class="stat-value" style="color:${gs.roi>=0?'var(--accent3)':'var(--loss)'}">${pct(gs.roi)}</div>
+      <div class="stat-label">settled bets only</div></div>
     <div class="card card-sm"><div class="card-title">🎯 Win Rate</div>
       <div class="stat-value" style="color:var(--accent2)">${pct(gs.winRate)}</div>
-      <div class="stat-label">${gs.won}W / ${gs.lost}L · ROI ${pct(gs.roi)}</div></div>`;
-  const board=(id,list,val)=>{const el=document.getElementById(id);if(!el)return;
-    el.innerHTML=list.length?list.slice(0,5).map((r,i)=>`<div class="lb-row">
-      <div class="lb-rank"><span class="rank-badge rank-${i<3?i+1:'other'}">${i+1}</span></div>
-      <div class="lb-user">${escHtml(r.user.name)}</div>
-      <div class="lb-stat">${r.stats.won}W</div><div class="lb-stat">${r.stats.lost}L</div>
-      <div class="lb-rate">${val(r)}</div></div>`).join('')
-      :'<div class="empty-state" style="padding:20px"><div class="es-msg">No settled bets yet</div></div>';};
-  board('dashProfitBoard',byProfit,r=>(r.stats.profit>=0?'+':'')+'$'+r.stats.profit.toFixed(2));
-  board('dashRoiBoard',byRoi,r=>pct(r.stats.roi));
+      <div class="stat-label">${gs.won}W / ${gs.lost}L</div></div>
+    <div class="card card-sm"><div class="card-title">🧪 Methods</div>
+      <div class="stat-value stat-accent">${(db.methods||[]).length}</div>
+      <div class="stat-label">in Method Lab</div></div>`;
   const recent=[...db.matches].sort((x,y)=>new Date(y.date)-new Date(x.date)).slice(0,6);
   document.getElementById('dashRecentMatches').innerHTML = recent.length
     ? recent.map(renderMatchCard).join('')
@@ -653,8 +647,6 @@ function renderUsers() {
       <div class="user-stats-mini">
         <div class="user-stat-mini"><div class="user-stat-mini-val">${stats.total}</div><div class="user-stat-mini-lbl">Bets</div></div>
         <div class="user-stat-mini"><div class="user-stat-mini-val text-win">${stats.won}</div><div class="user-stat-mini-lbl">Wins</div></div>
-        <div class="user-stat-mini"><div class="user-stat-mini-val" style="color:var(--gold)">${pct(stats.winRate)}</div><div class="user-stat-mini-lbl">Win%</div></div>
-        <div class="user-stat-mini"><div class="user-stat-mini-val" style="color:var(--accent2)">${pct(stats.roi)}</div><div class="user-stat-mini-lbl">ROI</div></div>
         <div class="user-stat-mini"><div class="user-stat-mini-val text-accent">$${(user.balance??100).toFixed(0)}</div><div class="user-stat-mini-lbl">Wallet</div></div>
       </div>
       ${isAdmin ? `<div class="user-card-actions" onclick="event.stopPropagation()">
@@ -2251,6 +2243,8 @@ function collectUserBets(uid, filters = {}) {
     for (const bet of ubets) {
       if (filters.market && bet.market !== filters.market) continue;
       if (filters.status && bet.status !== filters.status)  continue;
+      if (filters.method === '__none' && bet.methodId) continue;
+      if (filters.method && filters.method !== '__none' && bet.methodId !== filters.method) continue;
       const match = db.matches.find(m => m.id === mid) || {};
       rows.push({
         ...bet,
@@ -2304,17 +2298,23 @@ function profitCell(bet) {
 function renderBetHistory() {
   // Populate player filter
   const pf = document.getElementById('histPlayerFilter');
-  if (pf && pf.options.length <= 1) {
-    db.users.forEach(u => {
-      const o = document.createElement('option');
-      o.value = u.id; o.textContent = u.name;
-      pf.appendChild(o);
-    });
+  if (pf) {
+    const cur = pf.value;
+    pf.innerHTML = '<option value="">All Players</option>' + db.users.map(u=>`<option value="${escHtml(u.id)}">${escHtml(u.name)}</option>`).join('');
+    pf.value = [...pf.options].some(o=>o.value===cur) ? cur : '';
+  }
+  const mf = document.getElementById('histMethodFilter');
+  if (mf) {
+    const cur = mf.value;
+    mf.innerHTML = '<option value="">All Methods</option><option value="__none">Untagged</option>' +
+      (db.methods||[]).map(m=>`<option value="${escHtml(m.id)}">${escHtml(m.name)}</option>`).join('');
+    mf.value = [...mf.options].some(o=>o.value===cur) ? cur : '';
   }
 
   const filterPlayer = (document.getElementById('histPlayerFilter') || {}).value || '';
   const filterMarket = (document.getElementById('histMarketFilter') || {}).value || '';
   const filterStatus = (document.getElementById('histStatusFilter') || {}).value || '';
+  const filterMethod = (document.getElementById('histMethodFilter') || {}).value || '';
 
   // ── Overall stats bar ──
   const globalStats = getBettingStats(filterPlayer || null);
@@ -2365,6 +2365,7 @@ function renderBetHistory() {
   const filters = {};
   if (filterMarket) filters.market = filterMarket;
   if (filterStatus) filters.status = filterStatus;
+  if (filterMethod) filters.method = filterMethod;
 
   let html = '';
 
@@ -2419,6 +2420,7 @@ function renderBetHistory() {
             <th>Date</th>
             <th>Match</th>
             <th>Market</th>
+            <th>Method</th>
             <th>Selection</th>
             <th>Stake</th>
             <th>Odds</th>
@@ -2441,6 +2443,7 @@ function renderBetHistory() {
           <td style="color:var(--text-muted);white-space:nowrap;font-size:11px">${dt}</td>
           <td class="td-match">${escHtml(bet.matchName)}${bet.matchScore ? `<br><span style="font-size:10px;color:var(--accent)">${bet.matchScore}</span>` : ''}</td>
           <td class="td-market">${marketLabel(bet.market)}</td>
+          <td class="td-method">${escHtml(((db.methods||[]).find(m=>m.id===bet.methodId)||{}).name || 'Untagged')}${bet.paper?' <span class="stat-chip">PAPER</span>':''}</td>
           <td class="td-sel">${escHtml(selectionLabel(bet))}</td>
           <td class="td-stake">$${parseFloat(bet.stake).toFixed(2)}</td>
           <td class="td-odds">${parseFloat(bet.odds).toFixed(2)}</td>

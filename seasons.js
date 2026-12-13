@@ -478,9 +478,13 @@
     if (typeof window.showPage === 'function' && !window.showPage.__seWrapped) {
       var _showPage = window.showPage;
       window.showPage = function (name) {
-        if (name === 'data' && !canViewData()) {
-          if (typeof toast === 'function') toast('Access Denied — the Data section is admin-only.', 'error');
-          return _showPage('dashboard');
+        if (name === 'data') {
+          if (!canViewData()) {
+            if (typeof toast === 'function') toast('Access Denied — Data settings are admin-only.', 'error');
+            return _showPage('dashboard');
+          }
+          if (typeof openDataSettings === 'function') openDataSettings();
+          return;
         }
         var r = _showPage.apply(this, arguments);
         return r;

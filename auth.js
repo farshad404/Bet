@@ -307,6 +307,7 @@
         '<div class="auth-userbox" title="' + esc(name) + '">' +
           badge +
           '<span class="auth-username">' + esc(acc.username) + '</span>' +
+          (acc.role === 'admin' ? '<button class="auth-logout" onclick="openDataSettings()" title="Admin settings / Data">⚙️</button>' : '') +
           '<button class="auth-logout" onclick="authLogout()" title="Log out">⏻</button>' +
         '</div>';
     }

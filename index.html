@@ -14,7 +14,7 @@
 
   <!-- Application Styles: bundle.min.css built by tools/build-css.py from
        style.css + auth.css + seasons.css + we3.css (sources kept readable) -->
-  <link rel="stylesheet" href="bundle.min.css?v=2e27c1ab"/>
+  <link rel="stylesheet" href="bundle.min.css?v=9d1c573d"/>
 </head>
 <!-- PART 1 — start gated (auth-locked); init() unlocks for a valid session -->
 <body class="auth-locked">
@@ -27,11 +27,8 @@
   <div class="nav-tabs" id="navTabs">
     <button class="nav-tab active" onclick="showPage('dashboard')">Dashboard</button>
     <button class="nav-tab" onclick="showPage('matches')">Matches</button>
-    <button class="nav-tab" onclick="showPage('bethistory')">Bet History</button>
     <button class="nav-tab" onclick="showPage('methodlab')">🧪 Method Lab</button>
     <button class="nav-tab" onclick="showPage('users')">Users</button>
-    <button class="nav-tab" onclick="showPage('rankings')">Rankings</button>
-    <button class="nav-tab data-only" onclick="showPage('data')">Data</button>
   </div>
   <div class="nav-actions">
     <!-- PART 1 — account chip (role badge + logout); filled by auth.js -->
@@ -72,16 +69,8 @@
 
     <div class="grid-4 mb-24" id="dashStats"></div>
 
-    <div class="grid-2 mb-24">
-      <div>
-        <div class="section-title"><span class="icon">💰</span> Top Profit</div>
-        <div class="leaderboard" id="dashProfitBoard"></div>
-      </div>
-      <div>
-        <div class="section-title"><span class="icon">📈</span> Best ROI</div>
-        <div class="leaderboard" id="dashRoiBoard"></div>
-      </div>
-    </div>
+    <div class="section-title mb-16"><span class="icon">🏆</span> Rankings</div>
+    <div id="rankingsBoard" class="mb-24"></div>
 
     <div class="section-title mb-16"><span class="icon">🗓️</span> Recent Matches</div>
     <div class="matches-grid" id="dashRecentMatches"></div>
@@ -113,13 +102,31 @@
     <div class="matches-grid" id="matchesGrid"></div>
   </div>
 
-  <!-- ===== BET HISTORY & STATISTICS PAGE (PART 4) ===== -->
-  <div class="page" id="page-bethistory">
+  <!-- ===== USERS PAGE ===== -->
+  <div class="page" id="page-users">
     <div class="page-header">
-      <div class="page-title">BET HISTORY</div>
-      <div class="page-subtitle">Full betting history, statistics and performance per player</div>
+      <div class="page-title">USERS</div>
+      <div class="page-subtitle">Player profiles and statistics</div>
     </div>
+    <div id="usersPageActions" class="mb-16"></div>
+    <div class="users-grid" id="usersGrid"></div>
 
+    <!-- User Profile Section -->
+    <div id="userProfileSection" class="hidden mt-24">
+      <button class="btn btn-secondary mb-20" onclick="closeUserProfile()">← Back to Users</button>
+      <div id="userProfileContent"></div>
+    </div>
+  </div>
+
+  <!-- ===== METHOD LAB PAGE ===== -->
+  <div class="page" id="page-methodlab">
+    <div class="page-header">
+      <div class="page-title">🧪 METHOD LAB</div>
+      <div class="page-subtitle">Which betting method actually works?</div>
+    </div>
+    <div id="methodLabRoot"></div>
+
+    <div class="section-title mt-24 mb-16"><span class="icon">🧾</span> Bet History</div>
     <!-- Filters -->
     <div class="history-filters">
       <select class="form-control" id="histPlayerFilter" onchange="renderBetHistory()" style="width:auto">
@@ -139,6 +146,9 @@
         <option value="pending">Pending</option>
         <option value="void">Void</option>
       </select>
+      <select class="form-control" id="histMethodFilter" onchange="renderBetHistory()" style="width:auto">
+        <option value="">All Methods</option>
+      </select>
     </div>
 
     <!-- Overall stats overview bar -->
@@ -148,44 +158,19 @@
     <div id="histPlayerBlocks"></div>
   </div>
 
-  <!-- ===== USERS PAGE ===== -->
-  <div class="page" id="page-users">
-    <div class="page-header">
-      <div class="page-title">USERS</div>
-      <div class="page-subtitle">Player profiles and statistics</div>
-    </div>
-    <div id="usersPageActions" class="mb-16"></div>
-    <div class="users-grid" id="usersGrid"></div>
+</div><!-- /main -->
 
-    <!-- User Profile Section -->
-    <div id="userProfileSection" class="hidden mt-24">
-      <button class="btn btn-secondary mb-20" onclick="closeUserProfile()">← Back to Users</button>
-      <div id="userProfileContent"></div>
-    </div>
-  </div>
+<!-- ==========================================
+     MODALS
+     ========================================== -->
 
-  <!-- ===== RANKINGS PAGE ===== -->
-  <div class="page" id="page-rankings">
-    <div class="page-header">
-      <div class="page-title">RANKINGS</div>
-      <div class="page-subtitle">Betting profit and ROI standings (settled bets only)</div>
-    </div>
-    <div id="rankingsBoard"></div>
-  </div>
 
-  <!-- ===== METHOD LAB PAGE ===== -->
-  <div class="page" id="page-methodlab">
-    <div class="page-header">
-      <div class="page-title">🧪 METHOD LAB</div>
-      <div class="page-subtitle">Which betting method actually works?</div>
-    </div>
-    <div id="methodLabRoot"></div>
-  </div>
-
-  <!-- ===== DATA PAGE ===== -->
-  <div class="page" id="page-data">
-    <div class="page-header">
-      <div class="page-title">DATA</div>
+<!-- Admin Settings / Data Modal (moved from Data tab) -->
+<div class="modal-overlay" id="dataModal">
+  <div class="modal modal-lg">
+    <div class="modal-header"><div class="modal-title">⚙️ ADMIN SETTINGS · DATA</div>
+      <button class="modal-close" onclick="closeModal('dataModal')">✕</button></div>
+    <div class="modal-body">
       <div class="page-subtitle">Import, export, backup and restore your data</div>
     </div>
     <div class="grid-2 mb-24">
@@ -249,13 +234,9 @@
     </div>
     <div class="section-title mb-16"><span class="icon">⚙️</span> Season Management</div>
     <div id="seasonManagement"></div>
+    </div>
   </div>
-
-</div><!-- /main -->
-
-<!-- ==========================================
-     MODALS
-     ========================================== -->
+</div>
 
 <!-- Add/Edit Match Modal -->
 <div class="modal-overlay" id="addMatchModal">
@@ -732,20 +713,19 @@
 </div>
 
 <nav class="bottom-nav" aria-label="Main">
-  <button onclick="showPage('dashboard')">🏠<span>Home</span></button>
-  <button onclick="showPage('matches')">⚽<span>Matches</span></button>
-  <button onclick="showPage('methodlab')">🧪<span>Lab</span></button>
-  <button onclick="showPage('bethistory')">🧾<span>History</span></button>
-  <button onclick="showPage('rankings')">🏆<span>Ranks</span></button>
+  <button data-page="dashboard" class="active" onclick="showPage('dashboard')">🏠<span>Home</span></button>
+  <button data-page="matches" onclick="showPage('matches')">⚽<span>Matches</span></button>
+  <button data-page="methodlab" onclick="showPage('methodlab')">🧪<span>Lab</span></button>
+  <button data-page="users" onclick="showPage('users')">👤<span>Users</span></button>
 </nav>
 <!-- Application Script -->
-<script defer src="app.js?v=cfb92889"></script>
+<script defer src="app.js?v=4b5d14cc"></script>
 <!-- PART 1 — Authentication / Roles / Privacy logic (loads after app.js) -->
-<script defer src="auth.js?v=713b0a95"></script>
+<script defer src="auth.js?v=7cc06b06"></script>
 <!-- Real-world clock (Asia/Tehran) — loads before seasons.js -->
 <script defer src="clock.js?v=817cf823"></script>
 <!-- Season management (loads after auth.js) -->
-<script defer src="seasons.js?v=7987b101"></script>
+<script defer src="seasons.js?v=51501e43"></script>
 <script defer src="methodlab.js?v=74e8f9a8"></script>
 </body>
 </html>
