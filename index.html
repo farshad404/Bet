@@ -5,20 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>⚽ FootballIQ – Prediction Tracker</title>
 
-  <!-- Google Fonts -->
-  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@300;400;500;600;700&family=Barlow+Condensed:wght@400;600;700&display=swap" rel="stylesheet"/>
+  <!-- Google Fonts (only weights actually used; Chart.js is lazy-loaded by app.js) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@400;600;700&display=swap" rel="stylesheet"/>
 
-  <!-- Chart.js CDN -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-
-  <!-- Application Styles -->
-  <link rel="stylesheet" href="style.css"/>
-  <!-- PART 1 — Authentication / Roles / Privacy styles -->
-  <link rel="stylesheet" href="auth.css"/>
-  <!-- PART 3 — Achievements & progression styles -->
-  <link rel="stylesheet" href="achievements.css"/>
-  <!-- Season & prediction access control styles -->
-  <link rel="stylesheet" href="seasons.css"/>
+  <!-- Application Styles: bundle.min.css built by tools/build-css.py from
+       style.css + auth.css + achievements.css + seasons.css (sources kept readable) -->
+  <link rel="stylesheet" href="bundle.min.css?v=1c95ab5d"/>
 </head>
 <!-- PART 1 — start gated (auth-locked); init() unlocks for a valid session -->
 <body class="auth-locked">
@@ -893,14 +887,14 @@
 </div>
 
 <!-- Application Script -->
-<script src="app.js"></script>
+<script defer src="app.js?v=399ad2d6"></script>
 <!-- PART 1 — Authentication / Roles / Privacy logic (loads after app.js) -->
-<script src="auth.js"></script>
+<script defer src="auth.js?v=24b4efdc"></script>
 <!-- PART 3 — Achievements & progression (loads last) -->
-<script src="achievements.js"></script>
+<script defer src="achievements.js?v=ee5c24d1"></script>
 <!-- Real-world clock (Asia/Tehran) — loads before seasons.js -->
-<script src="clock.js"></script>
+<script defer src="clock.js?v=bcc0120a"></script>
 <!-- Season & prediction access control (loads after auth.js) -->
-<script src="seasons.js"></script>
+<script defer src="seasons.js?v=c8144553"></script>
 </body>
 </html>

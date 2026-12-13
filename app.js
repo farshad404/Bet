@@ -1122,12 +1122,36 @@ function renderFullLeaderboard(containerId, data, type) {
   el.insertAdjacentHTML('beforeend', rows);
 }
 
+
+// Chart.js is lazy-loaded (self-hosted) only when a chart tab is first opened,
+// so it no longer blocks the initial page load.
+let _chartJsPromise = null;
+function ensureChartJs() {
+  if (typeof Chart !== 'undefined') return Promise.resolve();
+  if (_chartJsPromise) return _chartJsPromise;
+  _chartJsPromise = new Promise((resolve, reject) => {
+    const sc = document.createElement('script');
+    sc.src = 'vendor/chart.umd.min.js?v=4.4.1';
+    sc.onload = () => resolve();
+    sc.onerror = () => { _chartJsPromise = null; reject(new Error('Chart.js failed to load')); };
+    document.head.appendChild(sc);
+  });
+  return _chartJsPromise;
+}
+
 // ==========================================
 // ANALYTICS PAGE
 // ==========================================
 let chartInstances = {};
 
 function renderAnalytics() {
+  if (typeof Chart === 'undefined') {
+    ensureChartJs().then(() => {
+      if (document.getElementById('page-analytics')?.classList.contains('active')) renderAnalytics();
+    }).catch(() => {});
+    populateSeasonSelects();
+    return;
+  }
   populateSeasonSelects();
   const seasonF = (document.getElementById('analyticsSeasonFilter')||{value:''}).value;
   const allStats = getAllUserStats(seasonF||undefined);
@@ -3181,6 +3205,10 @@ function _p5Sort(col) {
 }
 
 function _p5BuildCharts(rows) {
+  if (typeof Chart === 'undefined') {
+    ensureChartJs().then(() => _p5BuildCharts(rows)).catch(() => {});
+    return;
+  }
   ['p5ChartProfit','p5ChartROI','p5ChartBalance'].forEach(id => {
     if (_p5Charts[id]) { _p5Charts[id].destroy(); delete _p5Charts[id]; }
   });
