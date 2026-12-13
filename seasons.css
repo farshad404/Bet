@@ -1,14 +1,14 @@
 /* ============================================================
-   FOOTBALLIQ — SEASON & PREDICTION ACCESS CONTROL (styles)
+   KDB - SEASON & PREDICTION ACCESS CONTROL (styles)
    Loaded only by /index.html, AFTER auth.css. Reuses the
    design tokens from style.css. Purely additive.
    ============================================================ */
 
 /* ==========================================================
    ROLE-BASED VISIBILITY
-   • Creation controls (matches / seasons): Admin or VIP only.
+   • Creation controls (matches / seasons): Admin only.
      Hidden entirely for regular users — no disabled button.
-   • Data section: Admin only (VIP excluded unless granted).
+   • Data section: Admin only unless granted.
    These complement auth.css's .admin-only rule.
    ========================================================== */
 .creator-only { display: none !important; }

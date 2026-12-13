@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>⚽ FootballIQ – Prediction Tracker</title>
+  <title>KDB - Prediction Tracker</title>
+  <link rel="icon" type="image/svg+xml" href="kdb-icon.svg"/>
   <meta name="theme-color" content="#04163d"/>
 
   <!-- Google Fonts (only weights actually used; Chart.js is lazy-loaded by app.js) -->
@@ -12,8 +13,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Bebas+Neue&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@400;600;700&display=swap" rel="stylesheet"/>
 
   <!-- Application Styles: bundle.min.css built by tools/build-css.py from
-       style.css + auth.css + achievements.css + seasons.css + we3.css (sources kept readable) -->
-  <link rel="stylesheet" href="bundle.min.css?v=4de7fc72"/>
+       style.css + auth.css + seasons.css + we3.css (sources kept readable) -->
+  <link rel="stylesheet" href="bundle.min.css?v=92f203f4"/>
 </head>
 <!-- PART 1 — start gated (auth-locked); init() unlocks for a valid session -->
 <body class="auth-locked">
@@ -22,7 +23,7 @@
      NAVIGATION
      ========================================== -->
 <nav class="nav" id="nav">
-  <div class="nav-logo"><span>⚽</span>FootballIQ</div>
+  <div class="nav-logo"><img class="kdb-logo-icon" src="kdb-icon.svg" alt="" width="34" height="34"/>KDB</div>
   <div class="nav-tabs" id="navTabs">
     <button class="nav-tab active" onclick="showPage('dashboard')">Dashboard</button>
     <button class="nav-tab" onclick="showPage('matches')">Matches</button>
@@ -33,10 +34,7 @@
     <button class="nav-tab" onclick="showPage('users')">Users</button>
     <button class="nav-tab" onclick="showPage('rankings')">Rankings</button>
     <button class="nav-tab" onclick="showPage('analytics')">Analytics</button>
-    <button class="nav-tab" onclick="showPage('halloffame')">Hall of Fame</button>
     <button class="nav-tab data-only" onclick="showPage('data')">Data</button>
-    <!-- PART 3 — Achievements -->
-    <button class="nav-tab" id="navTabAchievements" onclick="showPage('achievements')">🏅 Achievements</button>
   </div>
   <div class="nav-actions">
     <!-- PART 1 — account chip (role badge + logout); filled by auth.js -->
@@ -114,7 +112,7 @@
           <option value="">All Seasons</option>
         </select>
       </div>
-      <button class="btn btn-primary creator-only" onclick="openModal('addMatchModal')">⚽ Add Match</button>
+      <button class="btn btn-primary creator-only" onclick="openModal('addMatchModal')">+ Add Match</button>
     </div>
     <div class="matches-grid" id="matchesGrid"></div>
   </div>
@@ -254,30 +252,6 @@
     <div class="month-grid" id="monthGrid"></div>
   </div>
 
-  <!-- ===== HALL OF FAME PAGE ===== -->
-  <div class="page" id="page-halloffame">
-    <div class="page-header">
-      <div class="page-title">HALL OF FAME</div>
-      <div class="page-subtitle">The greatest predictors of all time</div>
-    </div>
-    <div class="section-title mb-16"><span class="icon">👑</span> All-Time Points Leaders</div>
-    <div class="flex flex-direction-col gap-12 mb-28" id="hofList" style="display:flex;flex-direction:column;gap:10px"></div>
-    <div class="section-title mb-16"><span class="icon">🎯</span> Highest Exact Score Rate</div>
-    <div class="flex flex-direction-col gap-12 mb-28" id="hofExactList" style="display:flex;flex-direction:column;gap:10px"></div>
-    <div class="section-title mb-16"><span class="icon">🔥</span> Best Win Streaks</div>
-    <div class="flex flex-direction-col gap-12" id="hofStreakList" style="display:flex;flex-direction:column;gap:10px"></div>
-
-    <!-- PART 5 additions -->
-    <div class="hof-betting-section">
-      <div class="section-title mt-24 mb-16"><span class="icon">💰</span> Highest Profit Ever</div>
-      <div style="display:flex;flex-direction:column;gap:10px" id="hofProfitList"></div>
-      <div class="section-title mt-24 mb-16"><span class="icon">📈</span> Highest ROI Ever</div>
-      <div style="display:flex;flex-direction:column;gap:10px" id="hofROIList"></div>
-      <div class="section-title mt-24 mb-16"><span class="icon">🏅</span> Most Successful Overall</div>
-      <div id="hofMostSuccessful"></div>
-    </div>
-  </div>
-
   <!-- ===== WALLETS PAGE ===== -->
   <div class="page" id="page-wallets">
     <div class="page-header">
@@ -315,8 +289,8 @@
 
     <!-- Highlight cards -->
     <div class="grid-2 mb-24">
-      <div class="hof-highlight-card" id="p5MostProfitable"></div>
-      <div class="hof-highlight-card roi-card" id="p5BestROI"></div>
+      <div class="profit-highlight-card" id="p5MostProfitable"></div>
+      <div class="profit-highlight-card roi-card" id="p5BestROI"></div>
     </div>
 
     <!-- Charts -->
@@ -414,10 +388,6 @@
     <div class="section-title mb-16"><span class="icon">⚙️</span> Season Management</div>
     <div id="seasonManagement"></div>
   </div>
-
-  <!-- ===== ACHIEVEMENTS PAGE (PART 3) ===== -->
-  <!-- Rendered by achievements.js via the wrapped renderPage('achievements'). -->
-  <div class="page" id="page-achievements"></div>
 
 </div><!-- /main -->
 
@@ -687,7 +657,7 @@
       </div>
       <div class="form-row-3" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
         <div class="form-group">
-          <label class="form-label">⚽ BTTS Yes</label>
+          <label class="form-label">BTTS Yes</label>
           <input type="number" class="form-control" id="qoBttsYes" min="1.01" step="0.01" placeholder="e.g. 1.90">
         </div>
         <div class="form-group">
@@ -803,7 +773,7 @@
         <button class="btn btn-danger" style="text-align:left;padding:12px 16px"
           onclick="_doDeleteUser(document.getElementById('udUserId').value,true)">
           <div style="font-weight:600">Delete User &amp; All Data</div>
-          <div style="font-size:11px;opacity:.65;margin-top:2px">Removes login account, predictions, bets, wallet &amp; achievements</div>
+          <div style="font-size:11px;opacity:.65;margin-top:2px">Removes login account, predictions, bets and wallet</div>
         </button>
       </div>
     </div>
@@ -825,8 +795,8 @@
 
   <div class="auth-card glass" id="authCard">
     <div class="auth-brand">
-      <div class="auth-logo"><span>⚽</span></div>
-      <div class="auth-brand-name">FootballIQ</div>
+      <div class="auth-logo"><img class="kdb-auth-icon" src="kdb-icon.svg" alt="KDB pixel footballer" width="72" height="72"/></div>
+      <div class="auth-brand-name">KDB</div>
       <div class="auth-brand-sub">Prediction League · Members Area</div>
     </div>
 
@@ -883,14 +853,12 @@
 </div>
 
 <!-- Application Script -->
-<script defer src="app.js?v=9450deb1"></script>
+<script defer src="app.js?v=1fed6cd5"></script>
 <!-- PART 1 — Authentication / Roles / Privacy logic (loads after app.js) -->
-<script defer src="auth.js?v=dee993c5"></script>
-<!-- PART 3 — Achievements & progression (loads last) -->
-<script defer src="achievements.js?v=b1c0d652"></script>
+<script defer src="auth.js?v=f25e5087"></script>
 <!-- Real-world clock (Asia/Tehran) — loads before seasons.js -->
-<script defer src="clock.js?v=df210862"></script>
+<script defer src="clock.js?v=817cf823"></script>
 <!-- Season & prediction access control (loads after auth.js) -->
-<script defer src="seasons.js?v=a4085a20"></script>
+<script defer src="seasons.js?v=c0acd820"></script>
 </body>
 </html>

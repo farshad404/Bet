@@ -316,21 +316,6 @@ tr:hover td{background:var(--bg-glass)}
 .points-text strong{color:var(--gold);font-size:16px}
 
 /* ==========================================
-   HALL OF FAME
-   ========================================== */
-.hof-entry{display:flex;align-items:center;gap:16px;padding:16px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-sm);transition:var(--transition)}
-.hof-entry:hover{border-color:var(--gold);box-shadow:0 0 20px rgba(255,215,0,0.1)}
-.hof-pos{font-family:var(--font-display);font-size:36px;color:var(--text-muted);width:48px;flex-shrink:0;text-align:center}
-.hof-pos.pos-1{color:var(--gold)}
-.hof-pos.pos-2{color:var(--silver)}
-.hof-pos.pos-3{color:var(--bronze)}
-.hof-avatar{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,var(--gold),var(--accent2));display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-size:16px;color:#000;flex-shrink:0}
-.hof-info{flex:1}
-.hof-name{font-family:var(--font-condensed);font-size:16px;font-weight:700}
-.hof-desc{font-size:12px;color:var(--text-muted);margin-top:2px}
-.hof-pts{font-family:var(--font-display);font-size:28px;color:var(--gold);flex-shrink:0}
-
-/* ==========================================
    USER PROFILE PAGE
    ========================================== */
 .profile-header{display:flex;align-items:center;gap:24px;padding:28px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:24px}
@@ -753,16 +738,6 @@ tr:hover td{background:var(--bg-glass)}
 .chart-section-hd{font-family:var(--font-condensed);font-size:14px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;color:var(--text-secondary);margin-bottom:12px}
 
 /* HOF betting additions */
-.hof-betting-section{margin-top:28px}
-.hof-highlight-card{background:linear-gradient(135deg,rgba(255,215,0,0.08),rgba(245,158,11,0.04));border:1px solid rgba(255,215,0,0.22);border-radius:var(--radius);padding:20px;position:relative;overflow:hidden}
-.hof-highlight-card::before{content:'🏆';position:absolute;right:-4px;top:-8px;font-size:80px;opacity:0.06;pointer-events:none}
-.hof-highlight-card.roi-card{background:linear-gradient(135deg,rgba(79,195,247,0.08),rgba(79,195,247,0.03));border-color:rgba(79,195,247,0.22)}
-.hof-highlight-card.roi-card::before{content:'📈'}
-.hof-crown{font-family:var(--font-display);font-size:11px;letter-spacing:1.5px;color:var(--gold);margin-bottom:6px;display:flex;align-items:center;gap:6px}
-.hof-crown.roi-crown{color:var(--accent3)}
-.hof-winner-name{font-family:var(--font-display);font-size:32px;color:var(--text-primary);letter-spacing:1px;line-height:1;margin-bottom:4px}
-.hof-winner-val{font-family:var(--font-display);font-size:44px;letter-spacing:1px;line-height:1}
-.hof-winner-sub{font-size:12px;color:var(--text-muted);margin-top:6px}
 
 /* Monthly/seasonal stats table */
 .monthly-stats-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:16px}

@@ -11,12 +11,11 @@ body.auth-locked { overflow: hidden; }
 
 /* ==========================================================
    ROLE-BASED VISIBILITY
-   Admin-only controls are hidden for regular & VIP users.
    (Before login, body has no data-role and the overlay covers
     everything anyway.)
    ========================================================== */
 body[data-role="regular"] .admin-only,
-body[data-role="vip"]     .admin-only { display: none !important; }
+
 
 /* ==========================================================
    AUTH SCREEN / OVERLAY
@@ -193,18 +192,14 @@ body[data-role="vip"]     .admin-only { display: none !important; }
 .role-chip { font-family: var(--font-condensed); font-size: 11px; font-weight: 700;
   letter-spacing: .5px; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
 .role-chip-admin   { background: rgba(79,195,247,.15);  color: var(--accent3); border: 1px solid rgba(79,195,247,.4); }
-.role-chip-vip     { background: rgba(255,215,0,.15);   color: var(--gold);    border: 1px solid rgba(255,215,0,.45); }
 .role-chip-regular { background: var(--bg-card);         color: var(--text-secondary); border: 1px solid var(--border); }
 
 /* ==========================================================
-   USERS PAGE — role badges + VIP controls
    ========================================================== */
 .role-badge { font-family: var(--font-condensed); font-size: 10px; font-weight: 700;
   letter-spacing: .4px; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
   display: inline-block; vertical-align: middle; }
-.role-badge-vip     { background: rgba(255,215,0,.16); color: var(--gold); border: 1px solid rgba(255,215,0,.45); }
 .role-badge-regular { background: var(--bg-card); color: var(--text-muted); border: 1px solid var(--border); }
-.user-card-vip { border-color: rgba(255,215,0,.35); box-shadow: 0 0 0 1px rgba(255,215,0,.12), var(--shadow-sm); }
 .btn-user-role {
   flex: 1; padding: 7px 8px; border-radius: 8px; font-size: 12px; font-weight: 600;
   background: rgba(255,215,0,.12); color: var(--gold); border: 1px solid rgba(255,215,0,.35);
@@ -213,11 +208,8 @@ body[data-role="vip"]     .admin-only { display: none !important; }
 .btn-user-role:hover { background: rgba(255,215,0,.22); }
 
 /* ==========================================================
-   PREDICTION PRIVACY — locked VIP cell
    ========================================================== */
-.vip-locked { display: inline-flex; align-items: center; gap: 5px;
   padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
   color: var(--gold); background: rgba(255,215,0,.08);
   border: 1px dashed rgba(255,215,0,.4); cursor: help; }
-.vip-locked-lbl { font-family: var(--font-condensed); letter-spacing: .5px; }
 .mpred-empty { color: var(--text-muted); font-size: 13px; }

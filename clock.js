@@ -1,5 +1,5 @@
 /* ============================================================
-   FOOTBALLIQ — REAL-WORLD CLOCK  (Asia/Tehran)
+   KDB - REAL-WORLD CLOCK  (Asia/Tehran)
    ------------------------------------------------------------
    Loaded by /index.html before seasons.js. Purely additive.
 

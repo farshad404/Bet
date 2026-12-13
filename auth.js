@@ -1,25 +1,10 @@
 /* ============================================================
-   FOOTBALLIQ — PART 1
-   AUTHENTICATION · USER ROLES · PREDICTION PRIVACY
-   ------------------------------------------------------------
-   Scope: betting subdomain only (this file is loaded exclusively
-   by /index.html — the public main domain is untouched).
-
-   This module is ADDITIVE and loads AFTER app.js. It:
-     • Gates the whole betting app behind Login / Sign Up.
-     • Stores accounts + session in localStorage (own keys), with
-       passwords hashed (SHA-256 + per-account salt when available).
-     • Introduces roles: admin · vip · regular.
-         - New sign-ups → "regular", added to the players DB,
-           seeded with a $100 demo wallet.
-         - VIP is assigned manually by an admin.
-     • Enforces prediction privacy: a regular user cannot see a VIP
-       user's predictions for an upcoming match until they have
-       fully submitted all of their own required predictions for
-       that same match. Admins (and VIPs) always see everything.
-
-   Backward compatibility: existing footballiq_data is preserved.
-   A `role` field is migrated onto every player in app.js's load().
+   KDB - AUTHENTICATION AND USER ROLES
+   Accounts and session live in localStorage, passwords hashed
+   (SHA-256 + per-account salt when available). Roles are admin
+   and regular only. The first account registered in a fresh
+   browser becomes admin; existing data is preserved and any
+   former VIP account is migrated to regular on read.
    ============================================================ */
 (function () {
   'use strict';
@@ -33,8 +18,7 @@
   // No default/bootstrap admin: the FIRST account registered in a fresh
   // browser becomes the admin (see signup). No hardcoded credentials.
 
-  // Number of predictions a regular user must submit for a match before
-  // that match's VIP predictions unlock. Mirrors the multi-prediction cap.
+  // Predictions required before expert picks unlock. Mirrors the cap.
   var REQUIRED_PREDICTIONS =
     (typeof MAX_PREDS_PER_MATCH !== 'undefined') ? MAX_PREDS_PER_MATCH : 3;
 
@@ -114,7 +98,13 @@
   // ----------------------------------------------------------
   // ACCOUNTS + SESSION
   // ----------------------------------------------------------
-  function getAccounts() { return readJSON(ACCOUNTS_KEY, []); }
+  function getAccounts() {
+    var list = readJSON(ACCOUNTS_KEY, []);
+    if (Array.isArray(list)) list.forEach(function (a) {
+      if (a && a.role !== 'admin') a.role = 'regular'; // VIP removed
+    });
+    return list;
+  }
   function setAccounts(list) { writeJSON(ACCOUNTS_KEY, list); }
   function findAccount(username) {
     var u = String(username || '').trim().toLowerCase();
@@ -164,11 +154,6 @@
     if (typeof db === 'undefined' || !db.users) return null;
     return db.users.filter(function (u) { return u.id === userId; })[0] || null;
   }
-  function isVipUserId(userId) {
-    var p = getPlayer(userId);
-    return !!(p && p.role === 'vip');
-  }
-
   // A match is "upcoming" while it has not started and is not finished.
   function isMatchUpcoming(matchId) {
     if (typeof mpIsMatchLocked === 'function') return !mpIsMatchLocked(matchId);
@@ -192,57 +177,10 @@
     return predictionCount(matchId, userId) >= REQUIRED_PREDICTIONS;
   }
 
-  // Can the current viewer see VIP predictions for this match at all?
-  function canViewVipPredictions(matchId) {
-    if (isAdmin() || role() === 'vip') return true;     // staff & VIPs see all
-    if (!isMatchUpcoming(matchId)) return true;          // past/started → revealed
-    return hasFullySubmitted(matchId, currentUserId());  // unlocked per-match
-  }
-
-  // Should a specific owner's predictions for this match be hidden from the viewer?
-  function shouldHidePrediction(matchId, ownerUserId) {
-    if (!current()) return false;          // not logged in (app is gated anyway)
-    if (isAdmin() || role() === 'vip') return false;
-    if (!isVipUserId(ownerUserId)) return false;   // only VIP picks are private
-    if (!isMatchUpcoming(matchId)) return false;   // reveal once it can't be copied
-    return !hasFullySubmitted(matchId, currentUserId());
-  }
-
-  // Locked-cell markup shown in place of a hidden VIP prediction.
-  function lockedCellHtml(matchId) {
-    var done = predictionCount(matchId, currentUserId());
-    var hint = 'Submit all ' + REQUIRED_PREDICTIONS + ' of your predictions for this match to reveal ('
-      + done + '/' + REQUIRED_PREDICTIONS + ')';
-    return '<span class="vip-locked" title="' + esc(hint) + '">🔒 <span class="vip-locked-lbl">VIP</span></span>';
-  }
-
   // Only admins, or the owner themselves, may add/edit a player's predictions.
   function canEditUser(userId) {
     if (isAdmin()) return true;
     return userId && userId === currentUserId();
-  }
-
-  // ----------------------------------------------------------
-  // ROLE MANAGEMENT (admin)
-  // ----------------------------------------------------------
-  function setUserRole(userId, newRole) {
-    if (!isAdmin()) { if (typeof toast === 'function') toast('Only an admin can change roles.', 'warn'); return; }
-    if (newRole !== 'vip' && newRole !== 'regular') return;
-    var p = getPlayer(userId);
-    if (!p) return;
-    p.role = newRole;
-    if (typeof save === 'function') save();
-    // Keep any linked account's role in sync.
-    var accounts = getAccounts(), changed = false;
-    accounts.forEach(function (a) {
-      if (a.userId === userId && a.role !== 'admin') { a.role = newRole; changed = true; }
-    });
-    if (changed) setAccounts(accounts);
-    if (typeof toast === 'function') {
-      toast(esc(p.name) + (newRole === 'vip' ? ' is now a ⭐ VIP user' : ' is now a Regular user'), 'success');
-    }
-    if (typeof renderUsers === 'function') renderUsers();
-    applyRoleUI();
   }
 
   // ----------------------------------------------------------
@@ -379,9 +317,7 @@
     if (nav) {
       var badge = acc.role === 'admin'
         ? '<span class="role-chip role-chip-admin">🛡️ Admin</span>'
-        : acc.role === 'vip'
-          ? '<span class="role-chip role-chip-vip">⭐ VIP</span>'
-          : '<span class="role-chip role-chip-regular">👤 Regular</span>';
+        : '<span class="role-chip role-chip-regular">👤 Regular</span>';
       var name = acc.fullName || acc.username;
       nav.innerHTML =
         '<div class="auth-userbox" title="' + esc(name) + '">' +
@@ -464,15 +400,10 @@
     role: role,
     isAdmin: isAdmin,
     currentUserId: currentUserId,
-    isVipUserId: isVipUserId,
     isMatchUpcoming: isMatchUpcoming,
     predictionCount: predictionCount,
     hasFullySubmitted: hasFullySubmitted,
-    canViewVipPredictions: canViewVipPredictions,
-    shouldHidePrediction: shouldHidePrediction,
-    lockedCellHtml: lockedCellHtml,
     canEditUser: canEditUser,
-    setUserRole: setUserRole,
     isFreshInstall: isFreshInstall,
     removeAccountsForUser: removeAccountsForUser,
     clearAllAccounts: clearAllAccounts,
@@ -486,7 +417,6 @@
   window.authSwitchTab   = switchTab;
   window.authLogout      = logout;
   window.authToggleTheme = toggleTheme;
-  window.authSetUserRole = setUserRole;
 
   // app.js calls init() synchronously at load (already done by now), so the
   // DOM is ready. Kick off the auth gate.

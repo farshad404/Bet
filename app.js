@@ -1,5 +1,5 @@
 /* ============================================================
-   FOOTBALLIQ - PREDICTION TRACKER
+   KDB - PREDICTION TRACKER
    Pure HTML/CSS/JS Single File App
    All data stored in localStorage
    ============================================================ */
@@ -54,7 +54,7 @@ function normalizeData(input) {
     userIds.add(u.id);
     if (typeof u.balance !== 'number' || !isFinite(u.balance)) u.balance = 100;
     if (typeof u.initialBalance !== 'number' || !isFinite(u.initialBalance)) u.initialBalance = 100;
-    if (!['admin', 'vip', 'regular'].includes(u.role)) u.role = 'regular';
+    u.role = (u.role === 'admin') ? 'admin' : 'regular'; // VIP removed: former VIPs are regular
   });
   const matchIds = new Set();
   d.matches.forEach((m, i) => {
@@ -245,7 +245,7 @@ function showPage(name) {
   document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
   document.getElementById('page-'+name).classList.add('active');
   const tabs = document.querySelectorAll('.nav-tab');
-  const names = ['dashboard','matches','predictions','wallets','bethistory','profitleaderboard','users','rankings','analytics','halloffame','data'];
+  const names = ['dashboard','matches','predictions','wallets','bethistory','profitleaderboard','users','rankings','analytics','data'];
   const idx = names.indexOf(name);
   if (tabs[idx]) tabs[idx].classList.add('active');
 
@@ -272,7 +272,6 @@ function renderPage(name) {
   else if (name==='users') renderUsers();
   else if (name==='rankings') renderRankings();
   else if (name==='analytics') renderAnalytics();
-  else if (name==='halloffame') renderHallOfFame();
   else if (name==='data') renderDataPage();
 }
 
@@ -680,13 +679,6 @@ function renderPredictionTable() {
       const arr = Array.isArray(rawPred) ? rawPred : (rawPred ? [rawPred] : []);
       const isLocked = m.status === 'finished' || (m.date && realNowMs() > matchTimeMs(m));
 
-      // PART 1 — PREDICTION PRIVACY: a regular user cannot see a VIP user's
-      // predictions for an upcoming match until they have fully submitted all
-      // of their own required predictions for that same match.
-      if (window.Auth && Auth.shouldHidePrediction(m.id, u.id)) {
-        html += `<td>${Auth.lockedCellHtml(m.id)}</td>`;
-        continue;
-      }
       // Only admins (or the owner) may add/edit predictions for a column.
       const canEdit = !window.Auth || Auth.canEditUser(u.id);
 
@@ -926,7 +918,7 @@ function openDeleteUserModal(uid) {
 
 function _doDeleteUser(uid, withData) {
   // Full cleanup always: predictions, bets, wallet (with the profile),
-  // expert/season stores, submissions, achievements and the login account.
+  // expert/season stores, submissions and the login account.
   const wipeFrom = (store) => {
     if (!store) return;
     for (const mid in store) if (store[mid]) delete store[mid][uid];
@@ -942,14 +934,6 @@ function _doDeleteUser(uid, withData) {
   db.users = db.users.filter(u => u.id !== uid);
   db.userManagement = true;
   save();
-  if (window.Achievements && window.Achievements.removeUser) window.Achievements.removeUser(uid);
-  else {
-    try {
-      const ach = JSON.parse(localStorage.getItem('footballiq_achievements') || '{}');
-      delete ach[uid];
-      localStorage.setItem('footballiq_achievements', JSON.stringify(ach));
-    } catch(e) {}
-  }
   if (window.Auth && window.Auth.removeAccountsForUser) window.Auth.removeAccountsForUser(uid);
   closeModal('userDeleteModal');
   toast('User and all their data deleted','warn');
@@ -963,13 +947,11 @@ function renderUsers() {
   const total = db.users.length;
   const active = getActiveUserCount();
   const isAdmin = !window.Auth || Auth.isAdmin();
-  const vipCount = db.users.filter(u => u.role === 'vip').length;
   document.getElementById('usersPageActions').innerHTML =
     `<div class="users-stats-bar">
       <div class="users-stats-bar-info">
         <span class="users-stat-chip">👥 Total: <strong>${total}</strong></span>
         <span class="users-stat-chip">✅ Active: <strong>${active}</strong></span>
-        <span class="users-stat-chip">⭐ VIP: <strong>${vipCount}</strong></span>
       </div>
       ${isAdmin ? `<button class="btn btn-primary" style="padding:6px 16px;font-size:13px" onclick="openAddUserModal()">+ Add User</button>` : ''}
     </div>`;
@@ -984,11 +966,10 @@ function renderUsers() {
     const isWorst = user.id===worstId && stats.total>0 && user.id!==bestId;
     const streakHtml = stats.currentWinStreak>1 ? `<span class="streak streak-win">🔥 ${stats.currentWinStreak} win streak</span>`
       : stats.currentLossStreak>1 ? `<span class="streak streak-loss">❄️ ${stats.currentLossStreak} loss streak</span>` : '';
-    const isVip = user.role === 'vip';
-    const roleBadge = isVip
-      ? `<span class="role-badge role-badge-vip">⭐ VIP</span>`
+    const roleBadge = user.role === 'admin'
+      ? `<span class="role-badge role-badge-admin">🛡️ Admin</span>`
       : `<span class="role-badge role-badge-regular">👤 Regular</span>`;
-    return `<div class="user-card ${isVip?'user-card-vip':''}" onclick="openUserProfile('${user.id}')">
+    return `<div class="user-card" onclick="openUserProfile('${user.id}')">
       <div class="user-avatar">${initials(user.name)}${isBest?'<div class="user-crown">👑</div>':''}</div>
       <div class="user-name">
         ${escHtml(user.name)}
@@ -1004,7 +985,6 @@ function renderUsers() {
         <div class="user-stat-mini"><div class="user-stat-mini-val text-accent">$${(user.balance??100).toFixed(0)}</div><div class="user-stat-mini-lbl">Wallet</div></div>
       </div>
       ${isAdmin ? `<div class="user-card-actions" onclick="event.stopPropagation()">
-        <button class="btn-user-role" onclick="authSetUserRole('${user.id}','${isVip?'regular':'vip'}')">${isVip?'↓ Remove VIP':'⭐ Make VIP'}</button>
         <button class="btn-user-edit" onclick="openEditUserModal('${user.id}')">✏️ Edit</button>
         <button class="btn-user-delete" onclick="openDeleteUserModal('${user.id}')">🗑️ Delete</button>
       </div>` : ''}
@@ -1284,131 +1264,6 @@ function destroyChart(id) {
 }
 
 // ==========================================
-// HALL OF FAME
-// ==========================================
-function renderHallOfFame() {
-  const allStats = getAllUserStats();
-
-  // Points leaders
-  const byPts = [...allStats].sort((a,b)=>b.stats.points-a.stats.points).slice(0,10);
-  document.getElementById('hofList').innerHTML = byPts.map((d,i)=>`
-    <div class="hof-entry">
-      <div class="hof-pos pos-${i+1}">${i+1}</div>
-      <div class="hof-avatar">${initials(d.user.name)}</div>
-      <div class="hof-info">
-        <div class="hof-name">${escHtml(d.user.name)}</div>
-        <div class="hof-desc">${d.stats.outWins} outcome wins · ${d.stats.exactWins} exact wins</div>
-      </div>
-      <div class="hof-pts">${d.stats.points}</div>
-    </div>`).join('') || '<div class="empty-state"><div class="es-msg">No data yet</div></div>';
-
-  // Exact rate leaders
-  const byExact = [...allStats].filter(d=>d.stats.total>0).sort((a,b)=>b.stats.exactRate-a.stats.exactRate).slice(0,10);
-  document.getElementById('hofExactList').innerHTML = byExact.map((d,i)=>`
-    <div class="hof-entry">
-      <div class="hof-pos pos-${i+1}">${i+1}</div>
-      <div class="hof-avatar" style="background:linear-gradient(135deg,var(--accent2),var(--accent))">${initials(d.user.name)}</div>
-      <div class="hof-info">
-        <div class="hof-name">${escHtml(d.user.name)}</div>
-        <div class="hof-desc">${d.stats.exactWins}/${d.stats.total} exact scores</div>
-      </div>
-      <div class="hof-pts" style="color:var(--accent2)">${pct(d.stats.exactRate)}</div>
-    </div>`).join('') || '<div class="empty-state"><div class="es-msg">No data yet</div></div>';
-
-  // Best streaks
-  const byStreak = [...allStats].sort((a,b)=>b.stats.maxWinStreak-a.stats.maxWinStreak).slice(0,10);
-  document.getElementById('hofStreakList').innerHTML = byStreak.map((d,i)=>`
-    <div class="hof-entry">
-      <div class="hof-pos pos-${i+1}">${i+1}</div>
-      <div class="hof-avatar" style="background:linear-gradient(135deg,var(--accent3),var(--accent))">${initials(d.user.name)}</div>
-      <div class="hof-info">
-        <div class="hof-name">${escHtml(d.user.name)}</div>
-        <div class="hof-desc">Current: ${d.stats.currentWinStreak>0?'🔥'+d.stats.currentWinStreak+' wins':'—'}</div>
-      </div>
-      <div class="hof-pts" style="color:var(--accent3)">${d.stats.maxWinStreak}</div>
-    </div>`).join('') || '<div class="empty-state"><div class="es-msg">No data yet</div></div>';
-
-  // PART 5: Betting HOF sections
-  const allBetStats2 = db.users.map(u => ({ user:u, s: getBettingStats(u.id) }));
-
-  // Highest profit
-  const byProfit = [...allBetStats2].filter(d=>d.s.total>0).sort((a,b)=>b.s.totalProfit-a.s.totalProfit);
-  const hofProfEl = document.getElementById('hofProfitList');
-  if (hofProfEl) {
-    hofProfEl.innerHTML = byProfit.slice(0,8).map((d,i)=>`
-      <div class="hof-entry ${i===0?'champion-badge':''}">
-        <div class="hof-pos pos-${i+1}">${i+1}</div>
-        <div class="hof-avatar" style="background:linear-gradient(135deg,var(--gold),var(--accent2))">${initials(d.user.name)}</div>
-        <div class="hof-info">
-          <div class="hof-name">${escHtml(d.user.name)}${i===0?' 👑':''}</div>
-          <div class="hof-desc">${d.s.total} bets · ${pct(d.s.winRate)} win rate · $${d.s.totalStaked.toFixed(2)} staked</div>
-        </div>
-        <div class="hof-pts" style="color:${d.s.totalProfit>=0?'var(--win)':'var(--loss)'}">${d.s.totalProfit>=0?'+':''}$${d.s.totalProfit.toFixed(2)}</div>
-      </div>`).join('') || '<div class="empty-state"><div class="es-msg">No settled bets yet</div></div>';
-  }
-
-  // Highest ROI
-  const byROI = [...allBetStats2].filter(d=>d.s.total>0).sort((a,b)=>b.s.roi-a.s.roi);
-  const hofROIEl = document.getElementById('hofROIList');
-  if (hofROIEl) {
-    hofROIEl.innerHTML = byROI.slice(0,8).map((d,i)=>`
-      <div class="hof-entry ${i===0?'roi-champion-badge':''}">
-        <div class="hof-pos pos-${i+1}">${i+1}</div>
-        <div class="hof-avatar" style="background:linear-gradient(135deg,var(--accent3),var(--accent))">${initials(d.user.name)}</div>
-        <div class="hof-info">
-          <div class="hof-name">${escHtml(d.user.name)}${i===0?' 📈':''}</div>
-          <div class="hof-desc">${d.s.total} bets · ${d.s.totalProfit>=0?'+':''}$${d.s.totalProfit.toFixed(2)} profit</div>
-        </div>
-        <div class="hof-pts" style="color:${d.s.roi>=0?'var(--accent3)':'var(--loss)'}">${pct(d.s.roi)}</div>
-      </div>`).join('') || '<div class="empty-state"><div class="es-msg">No settled bets yet</div></div>';
-  }
-
-  // Most successful (composite score = prediction points * 2 + profit rank)
-  const compositeScore = (predStats, betStats) => {
-    const predScore = predStats.points || 0;
-    const profitScore = betStats.totalProfit > 0 ? betStats.totalProfit : 0;
-    const roiScore = betStats.roi > 0 ? betStats.roi : 0;
-    return predScore * 2 + profitScore + roiScore * 0.5;
-  };
-  const allCombined = allStats.map(ps => {
-    const bs = getBettingStats(ps.user.id);
-    return { user:ps.user, ps:ps.stats, bs, score:compositeScore(ps.stats,bs) };
-  }).sort((a,b)=>b.score-a.score);
-
-  const hofSuccEl = document.getElementById('hofMostSuccessful');
-  if (hofSuccEl) {
-    hofSuccEl.innerHTML = `<div class="grid-3">` + allCombined.slice(0,6).map((d,i)=>`
-      <div class="card card-sm" style="${i===0?'border-color:var(--gold);background:rgba(255,215,0,0.04)':''}">
-        <div class="flex gap-12 mb-12">
-          <div style="width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent3));display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-size:14px;color:#000;flex-shrink:0">${initials(d.user.name)}</div>
-          <div>
-            <div class="font-condensed fw-bold" style="font-size:14px">${escHtml(d.user.name)} ${i===0?'🏆':''}</div>
-            <div style="font-size:10px;color:var(--text-muted)">Composite Score: ${d.score.toFixed(0)}</div>
-          </div>
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11px">
-          <div style="background:var(--bg-secondary);padding:5px 8px;border-radius:6px">
-            <div style="color:var(--text-muted);font-size:9px;letter-spacing:0.7px;text-transform:uppercase;margin-bottom:2px">Points</div>
-            <div class="font-display" style="font-size:16px;color:var(--gold)">${d.ps.points}</div>
-          </div>
-          <div style="background:var(--bg-secondary);padding:5px 8px;border-radius:6px">
-            <div style="color:var(--text-muted);font-size:9px;letter-spacing:0.7px;text-transform:uppercase;margin-bottom:2px">Profit</div>
-            <div class="font-display" style="font-size:16px;color:${d.bs.totalProfit>=0?'var(--win)':'var(--loss)'}">${d.bs.totalProfit>=0?'+':''}$${d.bs.totalProfit.toFixed(0)}</div>
-          </div>
-          <div style="background:var(--bg-secondary);padding:5px 8px;border-radius:6px">
-            <div style="color:var(--text-muted);font-size:9px;letter-spacing:0.7px;text-transform:uppercase;margin-bottom:2px">ROI</div>
-            <div class="font-display" style="font-size:16px;color:${d.bs.roi>=0?'var(--accent3)':'var(--loss)'}">${pct(d.bs.roi)}</div>
-          </div>
-          <div style="background:var(--bg-secondary);padding:5px 8px;border-radius:6px">
-            <div style="color:var(--text-muted);font-size:9px;letter-spacing:0.7px;text-transform:uppercase;margin-bottom:2px">Accuracy</div>
-            <div class="font-display" style="font-size:16px;color:var(--accent)">${pct(d.ps.outRate)}</div>
-          </div>
-        </div>
-      </div>`).join('') + `</div>`;
-  }
-}
-
-// ==========================================
 // DATA PAGE
 // ==========================================
 function renderDataPage() {
@@ -1486,7 +1341,7 @@ function exportData() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `footballiq_backup_${new Date().toISOString().slice(0,10)}.json`;
+  a.download = `kdb_backup_${new Date().toISOString().slice(0,10)}.json`;
   a.click();
   URL.revokeObjectURL(url);
   toast('Data exported ✓','success');
@@ -1537,13 +1392,12 @@ function restoreBackup() {
 }
 
 function confirmReset() {
-  confirm2('🗑️','Reset All Data','This permanently deletes ALL matches, predictions, bets, accounts and achievements in this browser and logs you out. The next account created becomes admin. This cannot be undone.',()=>{
+  confirm2('🗑️','Reset All Data','This permanently deletes ALL matches, predictions, bets and accounts in this browser and logs you out. The next account created becomes admin. This cannot be undone.',()=>{
     db = defaultData();
     save();
     try {
       localStorage.removeItem(BACKUP_KEY);
       localStorage.removeItem(BACKUP_KEY + '_pre_restore');
-      localStorage.removeItem('footballiq_achievements');
     } catch(e) {}
     if (window.Auth && window.Auth.clearAllAccounts) window.Auth.clearAllAccounts();
     else {
@@ -3222,18 +3076,18 @@ function renderProfitLeaderboard() {
   const p5mp = document.getElementById('p5MostProfitable');
   if (p5mp && bestProfit) {
     p5mp.innerHTML = `
-      <div class="hof-crown">👑 MOST PROFITABLE</div>
-      <div class="hof-winner-name">${escHtml(bestProfit.user.name)}</div>
-      <div class="hof-winner-val" style="color:${bestProfit.totalProfit>=0?'var(--win)':'var(--loss)'}">${bestProfit.totalProfit>=0?'+':''}$${bestProfit.totalProfit.toFixed(2)}</div>
-      <div class="hof-winner-sub">${bestProfit.total} bets · ${pct(bestProfit.winRate)} win rate · $${bestProfit.totalStaked.toFixed(2)} staked</div>`;
+      <div class="profit-crown">👑 MOST PROFITABLE</div>
+      <div class="profit-winner-name">${escHtml(bestProfit.user.name)}</div>
+      <div class="profit-winner-val" style="color:${bestProfit.totalProfit>=0?'var(--win)':'var(--loss)'}">${bestProfit.totalProfit>=0?'+':''}$${bestProfit.totalProfit.toFixed(2)}</div>
+      <div class="profit-winner-sub">${bestProfit.total} bets · ${pct(bestProfit.winRate)} win rate · $${bestProfit.totalStaked.toFixed(2)} staked</div>`;
   }
   const p5br = document.getElementById('p5BestROI');
   if (p5br && bestROI) {
     p5br.innerHTML = `
-      <div class="hof-crown roi-crown">📈 BEST ROI</div>
-      <div class="hof-winner-name">${escHtml(bestROI.user.name)}</div>
-      <div class="hof-winner-val" style="color:${bestROI.roi>=0?'var(--accent3)':'var(--loss)'}">${pct(bestROI.roi)}</div>
-      <div class="hof-winner-sub">${bestROI.total} bets · ${bestROI.totalProfit>=0?'+':''}$${bestROI.totalProfit.toFixed(2)} profit · $${bestROI.totalStaked.toFixed(2)} staked</div>`;
+      <div class="profit-crown roi-crown">📈 BEST ROI</div>
+      <div class="profit-winner-name">${escHtml(bestROI.user.name)}</div>
+      <div class="profit-winner-val" style="color:${bestROI.roi>=0?'var(--accent3)':'var(--loss)'}">${pct(bestROI.roi)}</div>
+      <div class="profit-winner-sub">${bestROI.total} bets · ${bestROI.totalProfit>=0?'+':''}$${bestROI.totalProfit.toFixed(2)} profit · $${bestROI.totalStaked.toFixed(2)} staked</div>`;
   }
 
   // Leaderboard table
@@ -3517,7 +3371,7 @@ function exportCSV() {
   const blob = new Blob([csv],{type:'text/csv'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href=url; a.download=`footballiq_bets_${new Date().toISOString().slice(0,10)}.csv`;
+  a.href=url; a.download=`kdb_bets_${new Date().toISOString().slice(0,10)}.csv`;
   a.click(); URL.revokeObjectURL(url);
   toast('CSV exported ✓','success');
 }

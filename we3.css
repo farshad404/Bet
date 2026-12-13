@@ -1,5 +1,5 @@
 /* ============================================================
-   WINNING ELEVEN 3 THEME (PS1, 1998) — FootballIQ identity layer
+   WINNING ELEVEN 3 MODERN THEME (PS1 identity, modern execution) - KDB
    Concept: the whole app is a PS1 game menu. Deep blue gradient
    panels with light bevels, yellow selection bar with triangle
    cursor, sharp corners, condensed menu type, pixel display
@@ -79,15 +79,15 @@ button,a,input,select,textarea{font-family:var(--font-condensed)}
 
 /* ---------- panels: blue gradient + bevel, like WE3 windows ---------- */
 .card,.match-card,.leaderboard,.chart-card,.data-card,.user-card,.wallet-card,
-.ach-card,.se-card,.hof-highlight-card,.monthly-stat-card,.stat-summary-card,
+.se-card,.profit-highlight-card,.monthly-stat-card,.stat-summary-card,
 .smart-lb-card,.bet-slip,.settle-panel,.table-wrap,.modal,.confirm-dialog,
-.hero,.points-banner,.wallet-hero,.ach-summary,.profile-header,.bet-user-block,
+.hero,.points-banner,.wallet-hero,.profile-header,.bet-user-block,
 .mpm-user-block,.se-panel,.hist-table-wrap{
   background:var(--we-panel-soft)!important;
   border:2px solid var(--border)!important;
   box-shadow:var(--we-bevel),var(--shadow-sm);
   backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-.card:hover,.match-card:hover,.user-card:hover,.wallet-card:hover,.ach-card:hover{
+.card:hover,.match-card:hover,.user-card:hover,.wallet-card:hover,{
   transform:none;border-color:#ffd400!important;box-shadow:var(--we-bevel),var(--shadow)}
 .card-title,.leaderboard-title,.chart-section-hd,.section-title,.se-panel-title,
 .settle-panel-title,.bet-slip-title,.wps-title{
@@ -127,7 +127,6 @@ button,a,input,select,textarea{font-family:var(--font-condensed)}
   color:#0d3380;-webkit-text-fill-color:#0d3380;text-shadow:3px 3px 0 rgba(255,212,0,.8)}
 .page-subtitle,.hero-sub{color:var(--text-secondary);font-size:17px;text-transform:uppercase;letter-spacing:1px}
 .hero{border:3px solid #ffd400!important}
-.hero::before{content:'⚽';opacity:.07}
 .hero-stat-val,.stat-value{font-family:var(--font-display);font-size:clamp(18px,3vw,28px);
   color:#ffd400;text-shadow:2px 2px 0 #000}
 [data-theme="light"] .hero-stat-val,[data-theme="light"] .stat-value{color:#0d3380;text-shadow:2px 2px 0 rgba(255,212,0,.8)}
@@ -179,7 +178,7 @@ td{border-bottom:1px solid rgba(127,178,255,.25)}
 .match-score,.result-strip-score{font-family:var(--font-display);color:#ffd400;text-shadow:2px 2px 0 #000}
 .match-status-badge,.match-settled-badge,.pred-locked-badge,.season-badge,.stat-chip,
 .chip-green,.chip-red,.chip-yellow,.chip-blue,.chip-gold,.odds-pill,.risk-chip,
-.fav-market-chip,.ach-legend-chip,.users-stat-chip,.wallet-demo-badge,.se-tag{
+.fav-market-chip,.users-stat-chip,.wallet-demo-badge,.se-tag{
   border:2px solid currentColor;text-transform:uppercase;letter-spacing:1px;font-weight:700}
 .status-upcoming{color:#37d67a}.status-finished{color:#a9c6f5}
 .outcome-btn,.bet-option,.goals-line-btn,.risk-btn,.mpm-type-btn,.bet-mkt-tab,.tab-pill,.ptab{
@@ -194,12 +193,12 @@ td{border-bottom:1px solid rgba(127,178,255,.25)}
 .pred-dist-home{background:#2b5cb8}.pred-dist-draw{background:#7d9cd6}.pred-dist-away{background:#c40000}
 
 /* ---------- rankings / leaderboard: standings screen ---------- */
-.lb-row,.hof-entry,.plb-rank,.history-item,.settle-row{border-bottom:1px solid rgba(127,178,255,.25)}
-.lb-row:hover,.hof-entry:hover{background:rgba(255,212,0,.14)}
-.rank-badge,.lb-rank,.hof-pos{font-family:var(--font-display);font-size:12px;color:#ffd400;text-shadow:2px 2px 0 #000}
+.lb-row,.plb-rank,.history-item,.settle-row{border-bottom:1px solid rgba(127,178,255,.25)}
+.lb-row:hover{background:rgba(255,212,0,.14)}
+.rank-badge,.lb-rank,.rank-pos{font-family:var(--font-display);font-size:12px;color:#ffd400;text-shadow:2px 2px 0 #000}
 .rank-1,.plb-rank-1{color:#ffd400}.rank-2,.plb-rank-2{color:#eaf2ff}.rank-3,.plb-rank-3{color:#ff9d5c}
-.lb-bar,.progress-wrap,.wallet-progress-wrap,.ach-progress{background:#020d33;border:2px solid var(--border)}
-.lb-bar-exact,.progress-fill,.wallet-progress-fill,.ach-progress-bar,.smart-score-fill{
+.lb-bar,.progress-wrap,.wallet-progress-wrap{background:#020d33;border:2px solid var(--border)}
+.lb-bar-exact,.progress-fill,.wallet-progress-fill,.smart-score-fill{
   background:repeating-linear-gradient(90deg,#ffd400 0 8px,#e6b800 8px 10px)}
 .champion-badge,.roi-champion-badge,.badge-best{background:var(--we-select);color:#04163d;
   border:2px solid #fff3b0;text-transform:uppercase;font-weight:700;letter-spacing:1px}
@@ -219,13 +218,6 @@ td{border-bottom:1px solid rgba(127,178,255,.25)}
 .data-title{text-transform:uppercase;letter-spacing:1px;color:#ffd400}
 [data-theme="light"] .data-title{color:#0d3380}
 
-/* ---------- achievements: trophy cabinet ---------- */
-.ach-card-icon{filter:drop-shadow(3px 3px 0 rgba(0,0,0,.6))}
-.ach-card-name{text-transform:uppercase;letter-spacing:.5px}
-.ach-celebrate-overlay{background:rgba(0,6,28,.88)}
-.ach-celebrate-card{background:var(--we-panel);border:3px solid #ffd400;box-shadow:var(--we-bevel),6px 6px 0 rgba(0,0,0,.6)}
-.ach-summary-ring{border:3px solid #ffd400}
-
 /* ---------- modal & toast: game dialog windows ---------- */
 .modal-overlay{background:rgba(0,6,28,.82);backdrop-filter:none}
 .modal{border:3px solid #7fb2ff!important}
@@ -235,7 +227,7 @@ td{border-bottom:1px solid rgba(127,178,255,.25)}
 .toast{background:var(--we-panel);border:2px solid #ffd400;color:#eaf2ff;
   box-shadow:var(--we-bevel),4px 4px 0 rgba(0,0,0,.6);font-family:var(--font-condensed);font-size:16px}
 .toast-error{border-color:#ff5252}.toast-success{border-color:#37d67a}
-.empty-state,.ach-empty,.hist-empty,.mpred-empty,.se-empty{color:var(--text-secondary);
+.empty-state,.hist-empty,.mpred-empty,.se-empty{color:var(--text-secondary);
   border:2px dashed var(--border);text-transform:uppercase;letter-spacing:1px}
 
 /* ---------- auth = title screen / main menu ---------- */
@@ -299,4 +291,103 @@ td{border-bottom:1px solid rgba(127,178,255,.25)}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
   body::after{display:none}
+}
+
+/* ============================================================
+   WE3 MODERN layer (2026-12-13)
+   Same PS1 Winning Eleven 3 identity (blue menu panels, yellow
+   selection bar, red triangle cursor, pixel titles) with modern
+   execution: softer corners, calmer shadows, smooth 160ms
+   transitions, readable spacing. Purpose: every tab, modal,
+   form and table must read as one game menu, not a mix of the
+   old modern theme and the retro theme. ENERGY 2 / RHYTHM 1 /
+   MOTION 1: menu hover states only, no decorative animation.
+   ============================================================ */
+:root{
+  --radius:10px;--radius-sm:7px;
+  --shadow:0 10px 28px rgba(0,0,0,.42);
+  --shadow-sm:0 5px 16px rgba(0,0,0,.34);
+  --transition:background-color .16s ease,border-color .16s ease,color .16s ease,transform .16s ease,box-shadow .16s ease;
+}
+*,*::before,*::after{border-radius:0}
+.card,.match-card,.leaderboard,.chart-card,.data-card,.user-card,.wallet-card,
+.se-card,.profit-highlight-card,.monthly-stat-card,.stat-summary-card,.smart-lb-card,
+.bet-slip,.settle-panel,.table-wrap,.modal,.confirm-dialog,.hero,.points-banner,
+.wallet-hero,.profile-header,.bet-user-block,.mpm-user-block,.se-panel,.hist-table-wrap,
+.month-card,.auth-card,.profit-lb-wrap,.player-history-block{border-radius:var(--radius)!important}
+.btn,.btn-icon,.nav-tab,.form-control,.auth-input,.score-input,.exact-score-input,
+.stake-input,.mpm-score-in,.outcome-btn,.bet-option,.goals-line-btn,.risk-btn,
+.mpm-type-btn,.bet-mkt-tab,.tab-pill,.ptab,.auth-tab,.theme-btn,.hamburger,
+.modal-close,.toast,.empty-state,.hist-empty,.mpred-empty,.se-empty,.search-bar,
+.season-badge,.stat-chip,.odds-pill,.mpred-slot,.mpred-add,.stake-quick-btn,
+.bet-match-btn,.btn-user-edit,.btn-user-delete,.se-edit-btn,.odds-edit-btn{border-radius:var(--radius-sm)!important}
+body::after{background:repeating-linear-gradient(180deg,rgba(0,0,0,.05) 0 1px,transparent 1px 4px)}
+.page.active{animation:weMenuIn .16s ease}
+.card,.match-card,.user-card,.wallet-card,.data-card,.se-card,.profit-highlight-card{transition:var(--transition)}
+.card:hover,.match-card:hover,.user-card:hover,.wallet-card:hover,.data-card:hover{transform:translateY(-2px)}
+
+/* cursor + hover affordance on everything clickable */
+button,a[href],select,label[for],summary,[onclick],.nav-tab,.btn,.btn-icon,.theme-btn,
+.hamburger,.modal-close,.auth-tab,.auth-logout,.auth-theme-btn,.outcome-btn,.bet-option,
+.goals-line-btn,.risk-btn,.mpm-type-btn,.bet-mkt-tab,.tab-pill,.ptab,.user-card,.wallet-card,
+.match-card,.season-badge,.mpred-add,.mpred-slot,.stake-quick-btn,.bet-match-btn,
+.btn-user-edit,.btn-user-delete,.se-edit-btn,.odds-edit-btn,.phb-header,.lb-row,
+.history-item,th,.se-check,.auth-switch-hint a{cursor:pointer}
+button:disabled,.btn:disabled,[aria-disabled="true"]{cursor:not-allowed;opacity:.55}
+input[type="checkbox"],input[type="radio"],input[type="file"]{cursor:pointer}
+.btn:hover,.btn-icon:hover,.theme-btn:hover,.modal-close:hover,.auth-logout:hover,
+.stake-quick-btn:hover,.bet-match-btn:hover,.btn-user-edit:hover,.btn-user-delete:hover,
+.se-edit-btn:hover,.odds-edit-btn:hover,.mpred-add:hover{border-color:#ffd400;color:#ffd400}
+.btn-primary:hover,.auth-submit:hover{color:#04163d}
+.btn-danger:hover{background:linear-gradient(180deg,#e00000,#8f0000);color:#fff}
+
+/* KDB pixel logo */
+.kdb-logo-icon{width:34px;height:34px;image-rendering:pixelated;border:2px solid #ffd400;background:#04163d}
+.nav-logo{display:flex;align-items:center;gap:10px}
+.auth-logo{display:flex;align-items:center;justify-content:center;padding:6px}
+.kdb-auth-icon{width:72px;height:72px;image-rendering:pixelated}
+
+/* components the first retro pass missed: one menu language everywhere */
+.search-bar{background:#020d33;border:2px solid var(--border);display:flex;align-items:center;gap:8px;padding:0 10px}
+[data-theme="light"] .search-bar{background:#fff}
+.search-bar .form-control{border:none;box-shadow:none;background:transparent}
+.stat-summary-card,.monthly-stat-card,.month-card,.wallet-kpi,.wps-item,.so-item,
+.msc-row,.smart-lb-card,.player-history-block,.bet-user-balance,.profile-tabs{
+  background:var(--we-panel-soft);border:2px solid var(--border);box-shadow:var(--we-bevel)}
+.profit-highlight-card{padding:20px;text-align:center}
+.profit-crown{font-family:var(--font-condensed);font-weight:700;letter-spacing:1.5px;color:#ffd400;text-transform:uppercase}
+.profit-winner-name{font-family:var(--font-display);font-size:15px;color:#eaf2ff;margin:10px 0 6px;line-height:1.5}
+[data-theme="light"] .profit-winner-name{color:#04163d}
+.profit-winner-val{font-family:var(--font-display);font-size:20px}
+.profit-winner-sub{color:var(--text-secondary);font-size:15px}
+.user-avatar,.wallet-avatar,.profile-avatar-lg,.phb-avatar{
+  background:linear-gradient(180deg,#14409c,#08245e);border:2px solid #ffd400;color:#ffd400;
+  font-family:var(--font-display);border-radius:var(--radius-sm)!important}
+.lb-row,.history-item,.settle-row,.bet-slip-row,.mpm-slot,.se-match,.se-pick{transition:var(--transition)}
+.mpred-slot{border:2px solid var(--border);background:#08245e;color:#eaf2ff;font-weight:700}
+.mpred-correct{border-color:#37d67a;color:#37d67a}
+.mpred-wrong{border-color:#ff5252;color:#ff8a8a}
+.mpred-pending{border-color:#7fb2ff}
+.mpred-add{background:#08245e;border:2px dashed var(--border);color:#ffd400;font-weight:700}
+.mpred-add:hover{background:rgba(255,212,0,.16)}
+.bet-locked-banner,.se-lock-overlay,.mpm-locked{background:rgba(0,6,28,.78);border:2px solid #ffb300;color:#ffd400}
+.result-strip{background:linear-gradient(180deg,#14409c,#08245e);border:2px solid #ffd400;border-radius:var(--radius-sm)}
+.prediction-dist{border-radius:var(--radius-sm);overflow:hidden}
+.wallet-hero{border:3px solid #ffd400!important}
+.wallet-hero-title{font-family:var(--font-display);color:#ffd400;text-shadow:2px 2px 0 #000;line-height:1.5}
+[data-theme="light"] .wallet-hero-title{color:#0d3380;text-shadow:2px 2px 0 rgba(255,212,0,.8)}
+.wallet-bal-value,.wallet-kpi-val,.wbal-current{font-family:var(--font-display);color:#ffd400}
+[data-theme="light"] .wallet-bal-value,[data-theme="light"] .wallet-kpi-val{color:#0d3380}
+.confirm-dialog{border:3px solid #7fb2ff}
+.confirm-title{font-family:var(--font-display);font-size:15px;color:#ffd400;line-height:1.5}
+.modal-footer,.modal-body{background:transparent}
+.form-group label,.form-label{text-transform:uppercase}
+input[type="checkbox"],input[type="radio"]{accent-color:#ffd400;width:18px;height:18px}
+.divider{border-color:rgba(127,178,255,.35)}
+.badge-best,.badge-worst,.streak,.h-outcome{border:2px solid currentColor;text-transform:uppercase;letter-spacing:1px;font-weight:700;border-radius:var(--radius-sm)}
+.hero::before{content:'KDB';font-family:var(--font-display);opacity:.08}
+@media(max-width:680px){
+  .kdb-logo-icon{width:28px;height:28px}
+  .nav-logo{font-size:13px}
+  .profit-winner-name{font-size:12px}
 }

@@ -1,5 +1,5 @@
 /* ============================================================
-   FOOTBALLIQ — SEASON & PREDICTION ACCESS CONTROL
+   KDB - SEASON & PREDICTION ACCESS CONTROL
    ------------------------------------------------------------
    Scope: betting subdomain only (loaded by /index.html,
    AFTER app.js + auth.js). This module is purely ADDITIVE — it
@@ -25,12 +25,12 @@
        field (never mutates the legacy prediction arrays).
 
    Permission summary enforced here:
-     | Action                         | Regular | VIP | Admin |
-     | Create preds (Users)           |   ✅    | ✅  |  ✅   |
-     | Create preds (Ali/Farshad)     |   ❌    | ❌  |  ✅   |
-     | Create matches / seasons       |   ❌    | ✅  |  ✅   |
-     | Access Data section            |   ❌    | ❌  |  ✅   |
-     | View Ali/Farshad predictions   | unlock  |unlk |always |
+     | Action                         | Regular | Admin |
+     | Create preds (Users)           |   ✅    |  ✅   |
+     | Create preds (Ali/Farshad)     |   ❌    |  ✅   |
+     | Create matches / seasons       |   ❌    |  ✅   |
+     | Access Data section            |   ❌    |  ✅   |
+     | View Ali/Farshad predictions   | unlock  |always |
    ============================================================ */
 (function () {
   'use strict';
@@ -209,7 +209,7 @@
   function canCreate(season) {
     if (season === USER_SEASON) return loggedIn();    // Users → everyone signed in
     if (isExpert(season)) return isAdmin();           // Ali / Farshad → admin only
-    return canManageSeasonPredictions(season);        // custom → admin or owning VIP
+    return canManageSeasonPredictions(season);        // custom seasons are admin-managed
   }
   // Who may edit / delete a specific (season, match, user) prediction set?
   function canEdit(season, matchId, userId) {
@@ -219,16 +219,16 @@
       return !isLocked(season, matchId, userId);      // and only before submission/kick-off
     }
     if (isExpert(season)) return false;               // experts are admin-only
-    // Custom season: the owning VIP manages everything inside it.
+    // Custom season: admin-managed.
     if (canManageSeasonPredictions(season)) return !isLocked(season, matchId, userId);
     return false;
   }
   function canDelete(season, matchId, userId) { return canEdit(season, matchId, userId); }
 
-  // Match / season creation — admin or VIP only.
-  function canCreateMatch()  { return isAdmin() || role() === 'vip'; }
-  function canCreateSeason() { return isAdmin() || role() === 'vip'; }
-  // Data section — admin only (VIPs excluded unless explicitly granted).
+  // Match / season creation — admin only.
+  function canCreateMatch()  { return isAdmin(); }
+  function canCreateSeason() { return isAdmin(); }
+  // Data section — admin only (unless explicitly granted).
   function canViewData() {
     if (isAdmin()) return true;
     var acc = window.Auth && Auth.current();
@@ -309,16 +309,9 @@
   }
 
   // —— SEASON-LEVEL PERMISSIONS ——
-  function canCreateSeason() { return isAdmin() || role() === 'vip'; }
-  // Admins manage every season; a VIP manages only the seasons they created.
-  function canManageSeason(seasonId) {
-    if (isAdmin()) return true;
-    if (role() === 'vip') {
-      if (isDefaultSeason(seasonId)) return false;     // defaults are admin territory
-      return seasonOwner(seasonId) === currentUid();    // only their own
-    }
-    return false;
-  }
+  function canCreateSeason() { return isAdmin(); }
+  // Admins manage every season.
+  function canManageSeason(seasonId) { return isAdmin(); }
   function canEditSeason(seasonId) { return canManageSeason(seasonId); }
   // Default seasons are protected — they cannot be deleted accidentally.
   function canDeleteSeason(seasonId) {
@@ -326,26 +319,13 @@
     return canManageSeason(seasonId);
   }
   // Who may add matches to a given season?
-  function canAddMatchToSeason(seasonId) {
-    if (isAdmin()) return true;
-    if (role() === 'vip') {
-      if (seasonId === 'season-users') return true;     // VIPs may feed the Users track
-      return canManageSeason(seasonId);
-    }
-    return false;
-  }
+  function canAddMatchToSeason(seasonId) { return isAdmin(); }
   // Manage predictions inside a season (beyond the Users/expert tracks).
   function canManageSeasonPredictions(seasonId) { return canManageSeason(seasonId); }
 
   // May the current user edit / set results / odds / delete this match?
-  // Admins always; VIPs for matches they created or that belong to a season
-  // they own. Regular users never.
-  function canManageMatch(m) {
-    if (isAdmin()) return true;
-    if (role() !== 'vip' || !m) return false;
-    if (m.createdBy && m.createdBy === currentUid()) return true;
-    return getMatchSeasons(m).some(function (sid) { return seasonOwner(sid) === currentUid(); });
-  }
+  // Admins only. Regular users never.
+  function canManageMatch(m) { return isAdmin(); }
 
   // —— MULTI-SEASON MATCH ASSIGNMENT ——
   function getMatchSeasons(m) {
@@ -715,9 +695,7 @@
   }
 
   // ==========================================================
-  // SEASON MANAGER  (admin: all seasons · VIP: their own)
-  //   Lives outside the admin-only Data section so VIPs can
-  //   manage the seasons they create.
+  // SEASON MANAGER  (admin only)
   // ==========================================================
   function ensureSeasonManagerModal() {
     if (document.getElementById('seasonManagerModal')) return;
@@ -746,7 +724,7 @@
       var cnt = (db.matches || []).filter(function (m) { return getMatchSeasons(m).indexOf(s.id) !== -1; }).length;
       var tags = (s.isDefault ? '<span class="se-tag se-tag-default">Default</span>' : '') +
                  (s.expert ? '<span class="se-tag se-tag-expert">Expert</span>' : '') +
-                 (s.ownerId ? '<span class="se-tag">VIP-owned</span>' : '');
+                 '';
       var canEd = canEditSeason(s.id);
       var canDel = canDeleteSeason(s.id);
       var actions =
@@ -761,8 +739,7 @@
     }).join('');
     body.innerHTML =
       '<div class="se-ed-hint">' +
-        (isAdmin() ? 'Admin — manage every season. Default seasons (Users, Ali, Farshad) are protected.'
-                   : 'You can manage the seasons you create. Default & others are read-only.') +
+        'Admin - manage every season. Default seasons (Users, Ali, Farshad) are protected.' +
       '</div>' +
       '<div class="table-wrap"><table>' +
         '<thead><tr><th>Season</th><th>Matches</th><th>Actions</th></tr></thead>' +
@@ -771,8 +748,8 @@
   }
 
   function openSeasonManager() {
-    if (!isAdmin() && role() !== 'vip') {
-      if (typeof toast === 'function') toast('Only Admins and VIPs can manage seasons.', 'warn');
+    if (!isAdmin()) {
+      if (typeof toast === 'function') toast('Only an admin can manage seasons.', 'warn');
       return;
     }
     ensureDefaultSeasons();
@@ -800,7 +777,7 @@
     if (!canDeleteSeason(seasonId)) {
       if (typeof toast === 'function') {
         toast(isDefaultSeason(seasonId) ? 'Default seasons are protected and cannot be deleted.'
-                                        : 'You can only delete seasons you created.', 'warn');
+                                        : 'Only an admin can delete seasons.', 'warn');
       }
       return;
     }
@@ -1009,20 +986,19 @@
       window.saveMultiPredictions.__seWrapped = true;
     }
 
-    // 5) Season CREATE — gate to admin/VIP and stamp ownership.
+    // 5) Season CREATE — admin only.
     if (typeof window.addSeason === 'function' && !window.addSeason.__seWrapped) {
       var _addSeason = window.addSeason;
       window.addSeason = function () {
         if (!canCreateSeason()) {
-          if (typeof toast === 'function') toast('Only Admins and VIPs can create seasons.', 'warn');
+          if (typeof toast === 'function') toast('Only an admin can create seasons.', 'warn');
           return;
         }
         var before = (db.seasons || []).map(function (s) { return s.id; });
         var r = _addSeason.apply(this, arguments);
-        // Stamp the newly-created season with its VIP owner (admins leave it unowned).
         var added = (db.seasons || []).filter(function (s) { return before.indexOf(s.id) === -1; })[0];
         if (added) {
-          if (!isAdmin() && role() === 'vip') added.ownerId = currentUid();
+          delete added.ownerId;
           // Global matches automatically join any newly created season.
           attachGlobalMatchesToSeason(added.id);
           if (typeof save === 'function') save();
@@ -1039,7 +1015,7 @@
         if (!canDeleteSeason(id)) {
           if (typeof toast === 'function') {
             toast(isDefaultSeason(id) ? 'Default seasons (Users, Ali, Farshad) are protected and cannot be deleted.'
-                                      : 'You can only delete seasons you created.', 'warn');
+                                      : 'Only an admin can delete seasons.', 'warn');
           }
           return;
         }
@@ -1056,7 +1032,7 @@
         if (id === 'addMatchModal') buildMatchSeasonChecklist();
         if (id === 'addSeasonModal' && !canCreateSeason()) {
           if (typeof closeModal === 'function') closeModal('addSeasonModal');
-          if (typeof toast === 'function') toast('Only Admins and VIPs can create seasons.', 'warn');
+          if (typeof toast === 'function') toast('Only an admin can create seasons.', 'warn');
         }
         return r;
       };
@@ -1066,7 +1042,7 @@
       var _editMatch = window.editMatch;
       window.editMatch = function (id) {
         if (!canManageMatch(getMatch(id))) {
-          if (typeof toast === 'function') toast('You can only edit matches in your own seasons.', 'warn');
+          if (typeof toast === 'function') toast('Only an admin can edit matches.', 'warn');
           return;
         }
         var r = _editMatch.apply(this, arguments);
@@ -1079,7 +1055,7 @@
       var _deleteMatch = window.deleteMatch;
       window.deleteMatch = function (id) {
         if (!canManageMatch(getMatch(id))) {
-          if (typeof toast === 'function') toast('You can only delete matches in your own seasons.', 'warn');
+          if (typeof toast === 'function') toast('Only an admin can delete matches.', 'warn');
           return;
         }
         return _deleteMatch.apply(this, arguments);
@@ -1109,7 +1085,6 @@
             if (target.seasonId && ids.indexOf(target.seasonId) === -1) ids.unshift(target.seasonId);
             target.seasonIds = ids;
           }
-          // Stamp creator on brand-new matches so VIP owners retain edit rights.
           if (!editId && !target.createdBy && currentUid()) target.createdBy = currentUid();
           rebuildSeasonMatches();
           // Save LocalStorage with the finalized membership.
