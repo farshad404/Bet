@@ -32,7 +32,6 @@
     <button class="nav-tab" onclick="showPage('profitleaderboard')">Profit Board</button>
     <button class="nav-tab" onclick="showPage('users')">Users</button>
     <button class="nav-tab" onclick="showPage('rankings')">Rankings</button>
-    <button class="nav-tab" onclick="showPage('analytics')">Analytics</button>
     <button class="nav-tab data-only" onclick="showPage('data')">Data</button>
   </div>
   <div class="nav-actions">
@@ -219,35 +218,6 @@
     <div id="smartLeaderboardSection" class="mt-24"></div>
     <!-- Part 6: Prediction Leaderboard (all 3 slots counted separately) -->
     <div id="predictionLeaderboardSection"></div>
-  </div>
-
-  <!-- ===== ANALYTICS PAGE ===== -->
-  <div class="page" id="page-analytics">
-    <div class="page-header">
-      <div class="page-title">ANALYTICS</div>
-      <div class="page-subtitle">Charts and visual insights</div>
-    </div>
-    <div class="flex gap-12 mb-20 flex-wrap">
-      <select class="form-control" id="analyticsSeasonFilter" onchange="renderAnalytics()" style="width:auto">
-        <option value="">All Seasons</option>
-      </select>
-    </div>
-    <div class="grid-2 mb-24">
-      <div class="chart-card">
-        <div class="card-header"><div class="card-title">📊 Outcome Win Rate (%)</div></div>
-        <div class="chart-wrap"><canvas id="chartOutcome"></canvas></div>
-      </div>
-      <div class="chart-card">
-        <div class="card-header"><div class="card-title">🎯 Exact Score Win Rate (%)</div></div>
-        <div class="chart-wrap"><canvas id="chartExact"></canvas></div>
-      </div>
-    </div>
-    <div class="chart-card mb-24">
-      <div class="card-header"><div class="card-title">⭐ Total Points Comparison</div></div>
-      <div class="chart-wrap"><canvas id="chartPoints"></canvas></div>
-    </div>
-    <div class="section-title mb-16"><span class="icon">📅</span> Monthly Statistics</div>
-    <div class="month-grid" id="monthGrid"></div>
   </div>
 
   <!-- ===== PROFIT LEADERBOARD PAGE (PART 5) ===== -->
@@ -824,7 +794,7 @@
 </div>
 
 <!-- Application Script -->
-<script defer src="app.js?v=d1caa59b"></script>
+<script defer src="app.js?v=ccbf1c60"></script>
 <!-- PART 1 — Authentication / Roles / Privacy logic (loads after app.js) -->
 <script defer src="auth.js?v=f25e5087"></script>
 <!-- Real-world clock (Asia/Tehran) — loads before seasons.js -->

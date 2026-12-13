@@ -14,7 +14,7 @@ localStorage only, no backend.
   `index.html` (the script prints it). Same for JS files: bump their `?v=` hash
   in `index.html` when they change, static assets are cached for a year.
 - Chart.js is self-hosted at `vendor/chart.umd.min.js` (v4.4.1) and lazy-loaded
-  by `app.js` only when the Analytics or Profit Board tab is first opened.
+  by `app.js` only when the Profit Board tab is first opened.
 - Theme: Winning Eleven 3 modern identity lives in `we3.css`, loaded last in
   the bundle. Dark is the night menu, light is the day-match variant.
 - Roles are admin and regular only. The first account created in a fresh

@@ -225,29 +225,6 @@ function getPredDist(matchId) {
   return { home, draw, away, total };
 }
 
-function getMonthlyStats() {
-  const map = {};
-  const finished = db.matches.filter(m=>m.status==='finished');
-  for (const m of finished) {
-    const d = new Date(matchTimeMs(m));
-    const key = d.getFullYear()+'-'+(d.getMonth()+1).toString().padStart(2,'0');
-    if (!map[key]) map[key] = { label: d.toLocaleString('default',{month:'short',year:'numeric'}), matches:0, outCorrect:0, exactCorrect:0, total:0 };
-    map[key].matches++;
-    for (const u of db.users) {
-      const rawPred = (db.predictions[m.id]||{})[u.id];
-      const arr = Array.isArray(rawPred) ? rawPred : (rawPred ? [rawPred] : []);
-      if (!arr.length) continue;
-      map[key].total++;
-      // a match counts as "outcome correct" / "exact correct" if ANY of the
-      // user's up-to-3 predictions for that match hit it
-      const anyOutCorrect   = arr.some(p => (p.type==='result' || p.outcome) && p.outcome === getActualOutcome(m));
-      const anyExactCorrect = arr.some(p => p.type==='exact' && p.homeGoals===m.homeScore && p.awayGoals===m.awayScore);
-      if (anyOutCorrect)   map[key].outCorrect++;
-      if (anyExactCorrect) map[key].exactCorrect++;
-    }
-  }
-  return Object.values(map).sort((a,b)=>a.label.localeCompare(b.label));
-}
 
 // ==========================================
 // UI HELPERS
@@ -257,7 +234,7 @@ function showPage(name) {
   document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
   document.getElementById('page-'+name).classList.add('active');
   const tabs = document.querySelectorAll('.nav-tab');
-  const names = ['dashboard','matches','predictions','bethistory','profitleaderboard','users','rankings','analytics','data'];
+  const names = ['dashboard','matches','predictions','bethistory','profitleaderboard','users','rankings','data'];
   const idx = names.indexOf(name);
   if (tabs[idx]) tabs[idx].classList.add('active');
 
@@ -282,7 +259,6 @@ function renderPage(name) {
   else if (name==='profitleaderboard') renderProfitLeaderboard();
   else if (name==='users') renderUsers();
   else if (name==='rankings') renderRankings();
-  else if (name==='analytics') renderAnalytics();
   else if (name==='data') renderDataPage();
 }
 
@@ -333,7 +309,7 @@ function toggleScoreFields() {
 }
 
 function populateSeasonSelects() {
-  const selects = ['matchSeason','matchSeasonFilter','predSeasonFilter','analyticsSeasonFilter'];
+  const selects = ['matchSeason','matchSeasonFilter','predSeasonFilter'];
   for (const id of selects) {
     const el = document.getElementById(id);
     if (!el) continue;
@@ -1209,75 +1185,6 @@ function ensureChartJs() {
   return _chartJsPromise;
 }
 
-// ==========================================
-// ANALYTICS PAGE
-// ==========================================
-let chartInstances = {};
-
-function renderAnalytics() {
-  if (typeof Chart === 'undefined') {
-    ensureChartJs().then(() => {
-      if (document.getElementById('page-analytics')?.classList.contains('active')) renderAnalytics();
-    }).catch(() => {});
-    populateSeasonSelects();
-    return;
-  }
-  populateSeasonSelects();
-  const seasonF = (document.getElementById('analyticsSeasonFilter')||{value:''}).value;
-  const allStats = getAllUserStats(seasonF||undefined);
-
-  destroyChart('chartOutcome');
-  destroyChart('chartExact');
-  destroyChart('chartPoints');
-
-  const labels = allStats.map(d=>d.user.name);
-  const outRates = allStats.map(d=>d.stats.outRate.toFixed(1));
-  const exactRates = allStats.map(d=>d.stats.exactRate.toFixed(1));
-  const points = allStats.map(d=>d.stats.points);
-
-  const isDark = document.documentElement.dataset.theme !== 'light';
-  const gridColor = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
-  const tickColor = isDark ? '#a9c6f5' : '#1d4390';
-  const baseOpts = (title,color)=>({
-    responsive:true, maintainAspectRatio:false,
-    plugins:{ legend:{display:false}, tooltip:{callbacks:{label:ctx=>`${ctx.parsed.y}${title.includes('%')?'%':' pts'}`}} },
-    scales:{
-      x:{ ticks:{color:tickColor,font:{family:'Barlow Condensed',size:11}}, grid:{color:gridColor} },
-      y:{ ticks:{color:tickColor,font:{family:'Barlow Condensed',size:11}}, grid:{color:gridColor}, beginAtZero:true, max:title.includes('%')?100:undefined }
-    }
-  });
-
-  chartInstances['chartOutcome'] = new Chart(document.getElementById('chartOutcome'),{
-    type:'bar', data:{ labels, datasets:[{ data:outRates, backgroundColor:'rgba(255,212,0,0.55)', borderColor:'#ffd400', borderWidth:2, borderRadius:4 }] },
-    options:baseOpts('Outcome Win Rate (%)')
-  });
-  chartInstances['chartExact'] = new Chart(document.getElementById('chartExact'),{
-    type:'bar', data:{ labels, datasets:[{ data:exactRates, backgroundColor:'rgba(255,82,82,0.55)', borderColor:'#ff5252', borderWidth:2, borderRadius:4 }] },
-    options:baseOpts('Exact Score Rate (%)')
-  });
-  chartInstances['chartPoints'] = new Chart(document.getElementById('chartPoints'),{
-    type:'bar', data:{ labels, datasets:[{ data:points, backgroundColor:'rgba(79,195,247,0.5)', borderColor:'#4fc3f7', borderWidth:2, borderRadius:4 }] },
-    options:baseOpts('Points')
-  });
-
-  // Monthly stats
-  const monthData = getMonthlyStats();
-  document.getElementById('monthGrid').innerHTML = monthData.length
-    ? monthData.map(m=>`
-      <div class="month-card">
-        <div class="month-label">${m.label}</div>
-        <div class="month-val">${m.matches}</div>
-        <div style="font-size:11px;color:var(--text-muted);margin-top:4px">${m.matches} matches</div>
-        <div class="progress-wrap mt-8"><div class="progress-fill progress-green" style="width:${m.total>0?Math.round(m.outCorrect/m.total*100):0}%"></div></div>
-        <div style="font-size:10px;color:var(--text-muted);margin-top:4px">${m.total>0?Math.round(m.outCorrect/m.total*100):0}% outcome accuracy</div>
-      </div>`)
-    .join('')
-    : '<div class="empty-state" style="grid-column:1/-1"><div class="es-msg">No finished matches yet</div></div>';
-}
-
-function destroyChart(id) {
-  if (chartInstances[id]) { chartInstances[id].destroy(); delete chartInstances[id]; }
-}
 
 // ==========================================
 // DATA PAGE
