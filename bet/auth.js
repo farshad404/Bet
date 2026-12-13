@@ -415,22 +415,9 @@
   }
 
   function renderFreshInstallHint() {
-    var form = $('authLoginForm');
-    if (!form) return;
+    // Default admin credentials are intentionally not displayed.
     var existing = $('authAdminHint');
-    if (isFreshInstall()) {
-      if (!existing) {
-        var div = document.createElement('div');
-        div.id = 'authAdminHint';
-        div.className = 'auth-hint';
-        div.innerHTML = '🛡️ First time here? Default admin — <strong>' +
-          esc(DEFAULT_ADMIN.username) + '</strong> / <strong>' + esc(DEFAULT_ADMIN.password) +
-          '</strong>. Change it by creating your own account.';
-        form.insertBefore(div, form.firstChild);
-      }
-    } else if (existing) {
-      existing.remove();
-    }
+    if (existing) existing.remove();
   }
 
   // Theme toggle on the auth screen — reuses app.js toggleTheme so the
