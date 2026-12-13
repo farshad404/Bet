@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>KDB - Prediction Tracker</title>
+  <title>KDB - Method Lab</title>
   <link rel="icon" type="image/svg+xml" href="kdb-icon.svg"/>
   <meta name="theme-color" content="#04163d"/>
 
@@ -14,7 +14,7 @@
 
   <!-- Application Styles: bundle.min.css built by tools/build-css.py from
        style.css + auth.css + seasons.css + we3.css (sources kept readable) -->
-  <link rel="stylesheet" href="bundle.min.css?v=ba623f09"/>
+  <link rel="stylesheet" href="bundle.min.css?v=d00b80e6"/>
 </head>
 <!-- PART 1 — start gated (auth-locked); init() unlocks for a valid session -->
 <body class="auth-locked">
@@ -27,9 +27,8 @@
   <div class="nav-tabs" id="navTabs">
     <button class="nav-tab active" onclick="showPage('dashboard')">Dashboard</button>
     <button class="nav-tab" onclick="showPage('matches')">Matches</button>
-    <button class="nav-tab" onclick="showPage('predictions')">Predictions</button>
     <button class="nav-tab" onclick="showPage('bethistory')">Bet History</button>
-    <button class="nav-tab" onclick="showPage('profitleaderboard')">Profit Board</button>
+    <button class="nav-tab" onclick="showPage('methodlab')">🧪 Method Lab</button>
     <button class="nav-tab" onclick="showPage('users')">Users</button>
     <button class="nav-tab" onclick="showPage('rankings')">Rankings</button>
     <button class="nav-tab data-only" onclick="showPage('data')">Data</button>
@@ -57,7 +56,7 @@
   <!-- ===== DASHBOARD PAGE ===== -->
   <div class="page active" id="page-dashboard">
     <div class="hero">
-      <div class="hero-sub">Track, analyze, and compete with your football prediction league</div>
+      <div class="hero-sub">Test betting methods. Keep what works.</div>
       <div class="hero-stats" id="heroStats"></div>
     </div>
 
@@ -75,12 +74,12 @@
 
     <div class="grid-2 mb-24">
       <div>
-        <div class="section-title"><span class="icon">🏆</span> Top Outcome Predictors</div>
-        <div class="leaderboard" id="dashOutcomeBoard"></div>
+        <div class="section-title"><span class="icon">💰</span> Top Profit</div>
+        <div class="leaderboard" id="dashProfitBoard"></div>
       </div>
       <div>
-        <div class="section-title"><span class="icon">🎯</span> Top Exact Score Predictors</div>
-        <div class="leaderboard" id="dashExactBoard"></div>
+        <div class="section-title"><span class="icon">📈</span> Best ROI</div>
+        <div class="leaderboard" id="dashRoiBoard"></div>
       </div>
     </div>
 
@@ -112,31 +111,6 @@
       <button class="btn btn-primary creator-only quick-add-btn" onclick="openAddMatchModal()">▶ + Add Match</button>
     </div>
     <div class="matches-grid" id="matchesGrid"></div>
-  </div>
-
-  <!-- ===== PREDICTIONS PAGE ===== -->
-  <div class="page" id="page-predictions">
-    <div class="page-header">
-      <div class="page-title">PREDICTIONS</div>
-      <div class="page-subtitle">Submit and manage predictions for all users</div>
-    </div>
-    <div class="flex gap-12 mb-20 flex-wrap">
-      <div class="search-bar">
-        <span class="search-icon">🔍</span>
-        <input type="text" class="form-control" id="predSearch" placeholder="Search matches..." oninput="renderPredictionTable()">
-      </div>
-      <select class="form-control" id="predSeasonFilter" onchange="renderPredictionTable()" style="width:auto">
-        <option value="">All Seasons</option>
-      </select>
-      <select class="form-control" id="predStatusFilter" onchange="renderPredictionTable()" style="width:auto">
-        <option value="">All Status</option>
-        <option value="upcoming">Upcoming</option>
-        <option value="finished">Finished</option>
-      </select>
-    </div>
-    <div id="predTableWrap"></div>
-    <!-- Expert (Ali / Farshad) predictions — locked until the user submits theirs -->
-    <div id="expertPredPanel"></div>
   </div>
 
   <!-- ===== BET HISTORY & STATISTICS PAGE (PART 4) ===== -->
@@ -194,70 +168,18 @@
   <div class="page" id="page-rankings">
     <div class="page-header">
       <div class="page-title">RANKINGS</div>
-      <div class="page-subtitle">Leaderboards and competition standings</div>
+      <div class="page-subtitle">Betting profit and ROI standings (settled bets only)</div>
     </div>
-    <div class="points-banner">
-      <div class="points-icon">⭐</div>
-      <div>
-        <div class="points-text"><strong>Points System:</strong> Correct Outcome = 1 pt &nbsp;|&nbsp; Correct Exact Score = 3 bonus pts</div>
-        <div class="points-text" style="font-size:12px;margin-top:2px;">Exact score also counts as a correct outcome automatically</div>
-      </div>
-    </div>
-    <div class="grid-2 mb-24">
-      <div class="leaderboard" id="fullOutcomeBoard">
-        <div class="leaderboard-header"><div class="leaderboard-title">🏆 Outcome Predictions</div></div>
-      </div>
-      <div class="leaderboard" id="fullExactBoard">
-        <div class="leaderboard-header"><div class="leaderboard-title">🎯 Exact Score Predictions</div></div>
-      </div>
-    </div>
-    <div class="section-title mb-16"><span class="icon">⭐</span> Points Leaderboard</div>
-    <div id="pointsBoard"></div>
-
-    <!-- MULTI-PREDICTION: Smart Leaderboard -->
-    <div id="smartLeaderboardSection" class="mt-24"></div>
-    <!-- Part 6: Prediction Leaderboard (all 3 slots counted separately) -->
-    <div id="predictionLeaderboardSection"></div>
+    <div id="rankingsBoard"></div>
   </div>
 
-  <!-- ===== PROFIT LEADERBOARD PAGE (PART 5) ===== -->
-  <div class="page" id="page-profitleaderboard">
+  <!-- ===== METHOD LAB PAGE ===== -->
+  <div class="page" id="page-methodlab">
     <div class="page-header">
-      <div class="page-title">PROFIT BOARD</div>
-      <div class="page-subtitle">Betting profit, ROI and performance rankings</div>
+      <div class="page-title">🧪 METHOD LAB</div>
+      <div class="page-subtitle">Which betting method actually works?</div>
     </div>
-
-    <!-- Highlight cards -->
-    <div class="grid-2 mb-24">
-      <div class="profit-highlight-card" id="p5MostProfitable"></div>
-      <div class="profit-highlight-card roi-card" id="p5BestROI"></div>
-    </div>
-
-    <!-- Charts -->
-    <div class="grid-2 mb-24">
-      <div class="card">
-        <div class="chart-section-hd">💰 Net Profit Comparison</div>
-        <div class="chart-wrap chart-tall"><canvas id="p5ChartProfit"></canvas></div>
-      </div>
-      <div class="card">
-        <div class="chart-section-hd">📈 ROI % Comparison</div>
-        <div class="chart-wrap chart-tall"><canvas id="p5ChartROI"></canvas></div>
-      </div>
-    </div>
-    <div class="card mb-24">
-      <div class="chart-section-hd">🏦 Balance Growth (Current vs Initial)</div>
-      <div class="chart-wrap chart-tall"><canvas id="p5ChartBalance"></canvas></div>
-    </div>
-
-    <!-- Profit leaderboard table -->
-    <div class="section-title mb-16"><span class="icon">🏆</span> Full Profit Leaderboard</div>
-    <div class="profit-lb-wrap" id="profitLbTable"></div>
-
-    <!-- Monthly/Seasonal stats -->
-    <div class="section-title mt-24 mb-16"><span class="icon">📅</span> Monthly Betting Statistics</div>
-    <div id="p5MonthlyStats"></div>
-    <!-- Part 6: ROI Leaderboard (all 3 bets counted separately) -->
-    <div id="roiLeaderboardSection"></div>
+    <div id="methodLabRoot"></div>
   </div>
 
   <!-- ===== DATA PAGE ===== -->
@@ -304,7 +226,7 @@
         <div class="data-icon">🗑️</div>
         <div class="data-info">
           <div class="data-title">Reset All Data</div>
-          <div class="data-desc">Delete all matches, predictions and stats permanently</div>
+          <div class="data-desc">Delete all matches, bets, methods and stats permanently</div>
         </div>
         <button class="btn btn-danger" onclick="confirmReset()">Reset</button>
       </div>
@@ -456,21 +378,6 @@
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="closeModal('addMatchModal')">Cancel</button>
       <button class="btn btn-primary" onclick="saveMatch()">💾 Save Match</button>
-    </div>
-  </div>
-</div>
-
-<!-- Prediction Entry Modal -->
-<div class="modal-overlay" id="predModal">
-  <div class="modal">
-    <div class="modal-header">
-      <div class="modal-title">ENTER PREDICTIONS</div>
-      <button class="modal-close" onclick="closeModal('predModal')">✕</button>
-    </div>
-    <div class="modal-body" id="predModalBody"></div>
-    <div class="modal-footer">
-      <button class="btn btn-secondary" onclick="closeModal('predModal')">Cancel</button>
-      <button class="btn btn-primary" onclick="savePrediction()">💾 Save Prediction</button>
     </div>
   </div>
 </div>
@@ -661,21 +568,6 @@
   </div>
 </div>
 
-<!-- MULTI-PREDICTION MODAL -->
-<div class="modal-overlay" id="multiPredModal">
-  <div class="modal" style="max-width:680px">
-    <div class="modal-header">
-      <div class="modal-title" id="multiPredTitle">PREDICTIONS</div>
-      <button class="modal-close" onclick="closeModal('multiPredModal')">✕</button>
-    </div>
-    <div class="modal-body" id="multiPredBody"></div>
-    <div class="modal-footer">
-      <button class="btn btn-secondary" onclick="closeModal('multiPredModal')">Cancel</button>
-      <button class="btn btn-primary" onclick="saveMultiPredictions()">💾 Save Predictions</button>
-    </div>
-  </div>
-</div>
-
 <!-- User Profile View is inline in page -->
 
 <!-- User Manage Modal (Add / Edit) -->
@@ -714,9 +606,55 @@
         <button class="btn btn-danger" style="text-align:left;padding:12px 16px"
           onclick="_doDeleteUser(document.getElementById('udUserId').value,true)">
           <div style="font-weight:600">Delete User &amp; All Data</div>
-          <div style="font-size:11px;opacity:.65;margin-top:2px">Removes login account, predictions, bets and wallet</div>
+          <div style="font-size:11px;opacity:.65;margin-top:2px">Removes login account, bets and wallet</div>
         </button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- Method Lab Modal -->
+<div class="modal-overlay" id="methodModal">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-header"><div class="modal-title" id="methodModalTitle">NEW METHOD</div>
+      <button class="modal-close" onclick="closeModal('methodModal')">✕</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="mlId">
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Method name</label>
+          <input class="form-control" id="mlName" placeholder="e.g. BTTS Premier League"></div>
+        <div class="form-group"><label class="form-label">Color</label>
+          <input class="form-control" type="color" id="mlColor" value="#ffd700"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Market</label>
+          <select class="form-control" id="mlMarket"><option value="all">All markets</option>
+          <option value="result">Match Result</option><option value="btts">BTTS</option>
+          <option value="goals">Over/Under</option><option value="exact">Exact Score</option></select></div>
+        <div class="form-group"><label class="form-label">League / category</label>
+          <input class="form-control" id="mlLeague" placeholder="optional"></div>
+      </div>
+      <div class="form-group"><label class="form-label">Entry rule</label>
+        <input class="form-control" id="mlRule" placeholder="e.g. Only odds 1.80–2.20, home team scored in last 5"></div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Odds min</label>
+          <input class="form-control" type="number" step="0.01" id="mlOddsMin" placeholder="optional"></div>
+        <div class="form-group"><label class="form-label">Odds max</label>
+          <input class="form-control" type="number" step="0.01" id="mlOddsMax" placeholder="optional"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Starting bankroll $</label>
+          <input class="form-control" type="number" step="0.01" id="mlBankroll" value="100"></div>
+        <div class="form-group"><label class="form-label">Stake strategy</label>
+          <select class="form-control" id="mlStrategy"><option value="flat">Flat $</option>
+          <option value="percent">% of bankroll</option><option value="kelly">Kelly × fraction</option></select></div>
+      </div>
+      <div class="form-group"><label class="form-label">Stake value ($ / % / Kelly fraction)</label>
+        <input class="form-control" type="number" step="0.01" id="mlStakeValue" value="5"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('methodModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="MethodLab.saveMethod()">💾 Save Method</button>
     </div>
   </div>
 </div>
@@ -738,7 +676,7 @@
     <div class="auth-brand">
       <div class="auth-logo"><img class="kdb-auth-icon" src="kdb-icon.svg" alt="KDB pixel footballer" width="72" height="72"/></div>
       <div class="auth-brand-name">KDB</div>
-      <div class="auth-brand-sub">Prediction League · Members Area</div>
+      <div class="auth-brand-sub">Method Lab · Members Area</div>
     </div>
 
     <!-- Tabs -->
@@ -793,13 +731,21 @@
   </div>
 </div>
 
+<nav class="bottom-nav" aria-label="Main">
+  <button onclick="showPage('dashboard')">🏠<span>Home</span></button>
+  <button onclick="showPage('matches')">⚽<span>Matches</span></button>
+  <button onclick="showPage('methodlab')">🧪<span>Lab</span></button>
+  <button onclick="showPage('bethistory')">🧾<span>History</span></button>
+  <button onclick="showPage('rankings')">🏆<span>Ranks</span></button>
+</nav>
 <!-- Application Script -->
-<script defer src="app.js?v=ccbf1c60"></script>
+<script defer src="app.js?v=32d4ed78"></script>
 <!-- PART 1 — Authentication / Roles / Privacy logic (loads after app.js) -->
-<script defer src="auth.js?v=f25e5087"></script>
+<script defer src="auth.js?v=713b0a95"></script>
 <!-- Real-world clock (Asia/Tehran) — loads before seasons.js -->
 <script defer src="clock.js?v=817cf823"></script>
-<!-- Season & prediction access control (loads after auth.js) -->
-<script defer src="seasons.js?v=ac6cbd5b"></script>
+<!-- Season management (loads after auth.js) -->
+<script defer src="seasons.js?v=7987b101"></script>
+<script defer src="methodlab.js?v=a39c77fc"></script>
 </body>
 </html>

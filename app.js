@@ -1,5 +1,5 @@
 /* ============================================================
-   KDB - PREDICTION TRACKER
+   KDB - METHOD LAB
    Pure HTML/CSS/JS Single File App
    All data stored in localStorage
    ============================================================ */
@@ -26,7 +26,9 @@ function defaultData() {
     seasonsResetV1: true,
     users: DEFAULT_USERS.map((n,i)=>({ id:'u'+i, name:n, balance:100, initialBalance:100 })),
     matches: [],
-    predictions: {}   // { matchId: { userId: { outcome:'home'|'draw'|'away', homeGoals:N, awayGoals:N } } }
+    bets: {},
+    methods: [],
+    activeMethodId: null
   };
 }
 
@@ -69,8 +71,7 @@ function normalizeData(input) {
   if (d.seasons !== undefined && !Array.isArray(d.seasons)) throw new Error('seasons must be a list');
   d.seasons = (d.seasons || []).filter(x => isPlainObject(x) && x.id && x.name);
   // One-time migration (2026-12-13): clear all existing/default seasons.
-  // Matches are kept and become unassigned/general; expert Ali/Farshad picks
-  // live per-match in seasonPredictions and are untouched. Seasons created
+  // Matches are kept and become unassigned/general. Seasons created
   // after this migration are kept (flag persists in the saved data).
   if (!d.seasonsResetV1) {
     d.seasons = [];
@@ -81,12 +82,25 @@ function normalizeData(input) {
   }
   if (!d.seasons.some(x => x.id === d.currentSeason))
     d.currentSeason = d.seasons.length ? d.seasons[0].id : null;
-  ['predictions', 'bets', 'seasonPredictions', 'seasonBets', 'predSubmissions'].forEach(k => {
+  // Points predictions removed (2026-12-13): drop legacy prediction stores.
+  delete d.predictions; delete d.seasonPredictions; delete d.predSubmissions;
+  ['bets', 'seasonBets'].forEach(k => {
     if (d[k] !== undefined && !isPlainObject(d[k])) throw new Error(k + ' must be an object');
     if (!d[k]) d[k] = {};
   });
-  // Legacy single-object predictions/bets -> arrays; drop orphan match refs.
-  for (const store of [d.predictions, d.bets]) {
+  if (d.methods !== undefined && !Array.isArray(d.methods)) throw new Error('methods must be a list');
+  d.methods = (d.methods || []).filter(m => isPlainObject(m) && m.id && m.name).map(m => ({
+    id:String(m.id), name:String(m.name), color:m.color||'#ffd700', market:m.market||'all',
+    rule:m.rule||'', oddsMin:(typeof m.oddsMin==='number'?m.oddsMin:null),
+    oddsMax:(typeof m.oddsMax==='number'?m.oddsMax:null), league:m.league||'',
+    bankroll:(typeof m.bankroll==='number'&&isFinite(m.bankroll))?m.bankroll:100,
+    strategy:['flat','percent','kelly'].includes(m.strategy)?m.strategy:'flat',
+    stakeValue:(typeof m.stakeValue==='number'&&isFinite(m.stakeValue))?m.stakeValue:5
+  }));
+  if (!d.methods.some(m => m.id === d.activeMethodId))
+    d.activeMethodId = d.methods.length ? d.methods[0].id : null;
+  // Legacy single-object bets -> arrays; drop orphan match refs.
+  for (const store of [d.bets]) {
     for (const mid of Object.keys(store)) {
       if (!isPlainObject(store[mid])) { delete store[mid]; continue; }
       for (const uid of Object.keys(store[mid])) {
@@ -95,15 +109,6 @@ function normalizeData(input) {
         if (!Array.isArray(store[mid][uid])) delete store[mid][uid];
       }
     }
-  }
-  for (const season of Object.keys(d.seasonPredictions)) {
-    if (!isPlainObject(d.seasonPredictions[season])) d.seasonPredictions[season] = {};
-  }
-  for (const season of Object.keys(d.seasonBets)) {
-    if (!isPlainObject(d.seasonBets[season])) d.seasonBets[season] = {};
-  }
-  for (const season of Object.keys(d.predSubmissions)) {
-    if (!isPlainObject(d.predSubmissions[season])) d.predSubmissions[season] = {};
   }
   if (!['dark', 'light'].includes(d.theme)) d.theme = 'dark';
   d.version = 2;
@@ -142,89 +147,25 @@ function matchInSeason(m, seasonId) {
   return Array.isArray(m.seasonIds) && m.seasonIds.indexOf(seasonId) !== -1;
 }
 
-function getUserStats(userId, seasonId) {
-  let matches = db.matches;
-  if (seasonId) matches = matches.filter(m => matchInSeason(m, seasonId));
-  const finished = matches.filter(m => m.status === 'finished');
-
-  let outWins=0, outLosses=0, exactWins=0, exactLosses=0, points=0, streak=[], maxWinStreak=0, maxLossStreak=0;
-
-  for (const m of finished) {
-    // Support both array (new) and object (legacy) formats
-    const rawPred = (db.predictions[m.id] || {})[userId];
-    const preds = Array.isArray(rawPred) ? rawPred : (rawPred ? [rawPred] : []);
-    if (!preds.length) continue;
-    const actualOutcome = getActualOutcome(m);
-    let matchOutWin = false, matchExactWin = false;
-    for (const p of preds) {
-      const type = p.type || 'result';
-      if (type === 'result' && p.outcome) {
-        if (p.outcome === actualOutcome) matchOutWin = true;
-      }
-      if (type === 'exact' || (p.homeGoals !== undefined && p.awayGoals !== undefined)) {
-        const exOk = p.homeGoals === m.homeScore && p.awayGoals === m.awayScore;
-        if (exOk) matchExactWin = true;
-        // Part 3: an exact-score pick also counts as a correct outcome when applicable
-        if (type === 'exact' && mpImpliedOutcome(p.homeGoals, p.awayGoals) === actualOutcome) matchOutWin = true;
-      }
-    }
-    if (matchOutWin || matchExactWin) { outWins++; streak.push('W'); }
-    else { outLosses++; streak.push('L'); }
-    if (matchExactWin) { exactWins++; points += 3; }
-    else exactLosses++;
-    if (matchOutWin) points += 1;
-  }
-
-  // calculate streaks
-  let curWin=0, curLoss=0, curWinNow=0, curLossNow=0;
-  for (const s of streak) {
-    if (s==='W') { curWin++; curLoss=0; maxWinStreak=Math.max(maxWinStreak,curWin); }
-    else { curLoss++; curWin=0; maxLossStreak=Math.max(maxLossStreak,curLoss); }
-  }
-  // current streak (from end)
-  for (let i=streak.length-1;i>=0;i--) {
-    if (streak[i]==='W') { if(curLossNow===0) curWinNow++; else break; }
-    else { if(curWinNow===0) curLossNow++; else break; }
-  }
-
-  const total = outWins + outLosses;
-  const totalExact = exactWins + exactLosses;
-  const outRate = total > 0 ? (outWins / total * 100) : 0;
-  const exactRate = totalExact > 0 ? (exactWins / totalExact * 100) : 0;
-
-  return { outWins, outLosses, exactWins, exactLosses, points, total, totalExact,
-           outRate, exactRate, maxWinStreak, maxLossStreak, currentWinStreak: curWinNow, currentLossStreak: curLossNow };
+function getUserStats(userId) {
+  const bets = [];
+  for (const mid in (db.bets || {})) (db.bets[mid][userId] || []).forEach(b => bets.push(b));
+  const settledBets = bets.filter(b => b.status === 'won' || b.status === 'lost')
+    .sort((x,y)=>new Date(x.placedAt||0)-new Date(y.placedAt||0));
+  const won = settledBets.filter(b=>b.status==='won').length;
+  const lost = settledBets.length - won;
+  const staked = settledBets.reduce((s,b)=>s+(+b.stake||0),0);
+  const profit = settledBets.reduce((s,b)=>s+(+b.profit||0),0);
+  let curW=0,curL=0,maxW=0,maxL=0;
+  settledBets.forEach(b=>{ if(b.status==='won'){curW++;curL=0;maxW=Math.max(maxW,curW);} else {curL++;curW=0;maxL=Math.max(maxL,curL);} });
+  let cw=0,cl=0;
+  for(let k=settledBets.length-1;k>=0;k--){ if(settledBets[k].status==='won'){if(cl===0)cw++;else break;} else {if(cw===0)cl++;else break;} }
+  return { total:settledBets.length, totalBets:bets.length, won, lost,
+    winRate:settledBets.length?won/settledBets.length*100:0,
+    staked, profit, roi:staked>0?profit/staked*100:0,
+    maxWinStreak:maxW, maxLossStreak:maxL, currentWinStreak:cw, currentLossStreak:cl };
 }
-
-function getActualOutcome(match) {
-  if (match.homeScore > match.awayScore) return 'home';
-  if (match.homeScore < match.awayScore) return 'away';
-  return 'draw';
-}
-
-function getAllUserStats(seasonId) {
-  return db.users.map(u => ({ user: u, stats: getUserStats(u.id, seasonId) }));
-}
-
-function getPredDist(matchId) {
-  const preds = db.predictions[matchId] || {};
-  let home=0,draw=0,away=0,total=0;
-  for (const uid in preds) {
-    const rawPred = preds[uid];
-    const arr = Array.isArray(rawPred) ? rawPred : (rawPred ? [rawPred] : []);
-    for (const p of arr) {
-      if (p.type === 'result' || p.outcome) {
-        if (!p.outcome) continue;
-        total++;
-        if (p.outcome==='home') home++;
-        else if (p.outcome==='draw') draw++;
-        else away++;
-      }
-    }
-  }
-  return { home, draw, away, total };
-}
-
+function getAllUserStats() { return db.users.map(u => ({ user:u, stats:getUserStats(u.id) })); }
 
 // ==========================================
 // UI HELPERS
@@ -234,7 +175,7 @@ function showPage(name) {
   document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
   document.getElementById('page-'+name).classList.add('active');
   const tabs = document.querySelectorAll('.nav-tab');
-  const names = ['dashboard','matches','predictions','bethistory','profitleaderboard','users','rankings','data'];
+  const names = ['dashboard','matches','bethistory','methodlab','users','rankings','data'];
   const idx = names.indexOf(name);
   if (tabs[idx]) tabs[idx].classList.add('active');
 
@@ -254,9 +195,8 @@ function showPage(name) {
 function renderPage(name) {
   if (name==='dashboard') renderDashboard();
   else if (name==='matches') renderMatches();
-  else if (name==='predictions') renderPredictionTable();
+  else if (name==='methodlab') { if (window.MethodLab) MethodLab.render(); }
   else if (name==='bethistory') renderBetHistory();
-  else if (name==='profitleaderboard') renderProfitLeaderboard();
   else if (name==='users') renderUsers();
   else if (name==='rankings') renderRankings();
   else if (name==='data') renderDataPage();
@@ -309,7 +249,7 @@ function toggleScoreFields() {
 }
 
 function populateSeasonSelects() {
-  const selects = ['matchSeason','matchSeasonFilter','predSeasonFilter'];
+  const selects = ['matchSeason','matchSeasonFilter'];
   for (const id of selects) {
     const el = document.getElementById(id);
     if (!el) continue;
@@ -333,58 +273,42 @@ function initials(name) { return name.split(' ').map(w=>w[0]||'').join('').subst
 function renderDashboard() {
   populateSeasonSelects();
   renderSeasonBadges();
-
-  const allStats = getAllUserStats();
   const totalMatches = db.matches.length;
   const finishedMatches = db.matches.filter(m=>m.status==='finished').length;
   const upcomingMatches = db.matches.filter(m=>m.status==='upcoming').length;
-  const totalPreds = Object.values(db.predictions).reduce((a,pmap)=>a+Object.keys(pmap).length,0);
-
-  // Hero stats
+  const allBets = Object.values(db.bets||{}).flatMap(byUser=>Object.values(byUser).flat());
+  const gs = getBettingStats();
   document.getElementById('heroStats').innerHTML = [
-    {val:totalMatches,lbl:'Total Matches'},
-    {val:finishedMatches,lbl:'Finished'},
-    {val:upcomingMatches,lbl:'Upcoming'},
-    {val:totalPreds,lbl:'Predictions'},
+    {val:totalMatches,lbl:'Matches'},{val:upcomingMatches,lbl:'Upcoming'},
+    {val:allBets.length,lbl:'Bets'},{val:(db.methods||[]).length,lbl:'Methods'},
   ].map(s=>`<div class="hero-stat"><div class="hero-stat-val">${s.val}</div><div class="hero-stat-lbl">${s.lbl}</div></div>`).join('');
-
-  // Stat cards
-  const sorted = [...allStats].sort((a,b)=>b.stats.outRate-a.stats.outRate);
-  const best = sorted[0];
-  const worst = sorted[sorted.length-1];
-  const avgOutRate = allStats.reduce((a,x)=>a+x.stats.outRate,0)/allStats.length;
-  const avgExact = allStats.reduce((a,x)=>a+x.stats.exactRate,0)/allStats.length;
-
+  const rows = db.users.map(u=>({user:u,stats:getUserStats(u.id)})).filter(r=>r.stats.total>0);
+  const byProfit=[...rows].sort((x,y)=>y.stats.profit-x.stats.profit);
+  const byRoi=[...rows].sort((x,y)=>y.stats.roi-x.stats.roi);
+  const best=byProfit[0], bestRoi=byRoi[0];
   document.getElementById('dashStats').innerHTML = `
-    <div class="card card-sm">
-      <div class="card-title">🏆 Best Predictor</div>
-      <div class="stat-value stat-accent" style="font-size:28px">${best?best.user.name:'—'}</div>
-      <div class="stat-label">${best?pct(best.stats.outRate)+' win rate':'—'}</div>
-    </div>
-    <div class="card card-sm">
-      <div class="card-title">📉 Worst Predictor</div>
-      <div class="stat-value" style="font-size:28px;color:var(--loss)">${worst?worst.user.name:'—'}</div>
-      <div class="stat-label">${worst?pct(worst.stats.outRate)+' win rate':'—'}</div>
-    </div>
-    <div class="card card-sm">
-      <div class="card-title">📊 Avg Outcome Rate</div>
-      <div class="stat-value stat-accent">${pct(avgOutRate)}</div>
-      <div class="stat-label">across all players</div>
-    </div>
-    <div class="card card-sm">
-      <div class="card-title">🎯 Avg Exact Rate</div>
-      <div class="stat-value" style="color:var(--accent2)">${pct(avgExact)}</div>
-      <div class="stat-label">across all players</div>
-    </div>
-  `;
-
-  // Mini leaderboards
-  renderMiniLeaderboard('dashOutcomeBoard', sorted.slice(0,5), 'outcome');
-  const sortedExact = [...allStats].sort((a,b)=>b.stats.exactRate-a.stats.exactRate);
-  renderMiniLeaderboard('dashExactBoard', sortedExact.slice(0,5), 'exact');
-
-  // Recent matches (last 6)
-  const recent = [...db.matches].sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,6);
+    <div class="card card-sm"><div class="card-title">💰 Top Profit</div>
+      <div class="stat-value stat-accent" style="font-size:28px">${best?escHtml(best.user.name):'—'}</div>
+      <div class="stat-label">${best?(best.stats.profit>=0?'+':'')+'$'+best.stats.profit.toFixed(2):'no settled bets'}</div></div>
+    <div class="card card-sm"><div class="card-title">📈 Best ROI</div>
+      <div class="stat-value" style="font-size:28px;color:var(--accent3)">${bestRoi?escHtml(bestRoi.user.name):'—'}</div>
+      <div class="stat-label">${bestRoi?pct(bestRoi.stats.roi)+' settled ROI':'no settled bets'}</div></div>
+    <div class="card card-sm"><div class="card-title">🏦 Total Profit</div>
+      <div class="stat-value ${gs.totalProfit>=0?'stat-accent':''}" style="${gs.totalProfit<0?'color:var(--loss)':''}">${gs.totalProfit>=0?'+':''}$${gs.totalProfit.toFixed(2)}</div>
+      <div class="stat-label">${gs.settled} settled · ${gs.pending} pending</div></div>
+    <div class="card card-sm"><div class="card-title">🎯 Win Rate</div>
+      <div class="stat-value" style="color:var(--accent2)">${pct(gs.winRate)}</div>
+      <div class="stat-label">${gs.won}W / ${gs.lost}L · ROI ${pct(gs.roi)}</div></div>`;
+  const board=(id,list,val)=>{const el=document.getElementById(id);if(!el)return;
+    el.innerHTML=list.length?list.slice(0,5).map((r,i)=>`<div class="lb-row">
+      <div class="lb-rank"><span class="rank-badge rank-${i<3?i+1:'other'}">${i+1}</span></div>
+      <div class="lb-user">${escHtml(r.user.name)}</div>
+      <div class="lb-stat">${r.stats.won}W</div><div class="lb-stat">${r.stats.lost}L</div>
+      <div class="lb-rate">${val(r)}</div></div>`).join('')
+      :'<div class="empty-state" style="padding:20px"><div class="es-msg">No settled bets yet</div></div>';};
+  board('dashProfitBoard',byProfit,r=>(r.stats.profit>=0?'+':'')+'$'+r.stats.profit.toFixed(2));
+  board('dashRoiBoard',byRoi,r=>pct(r.stats.roi));
+  const recent=[...db.matches].sort((x,y)=>new Date(y.date)-new Date(x.date)).slice(0,6);
   document.getElementById('dashRecentMatches').innerHTML = recent.length
     ? recent.map(renderMatchCard).join('')
     : `<div class="empty-state" style="grid-column:1/-1"><div class="es-icon">⚽</div><div class="es-title">No matches yet</div><div class="es-msg">Create your first match to get started</div></div>`;
@@ -407,23 +331,6 @@ function setCurrentSeason(id) {
   renderDashboard();
 }
 
-function renderMiniLeaderboard(containerId, data, type) {
-  const el = document.getElementById(containerId);
-  if (!data.length) { el.innerHTML='<div class="empty-state" style="padding:20px"><div class="es-msg">No data yet</div></div>'; return; }
-  el.innerHTML = data.map((d,i)=>{
-    const rate = type==='outcome' ? d.stats.outRate : d.stats.exactRate;
-    const wins = type==='outcome' ? d.stats.outWins : d.stats.exactWins;
-    const losses = type==='outcome' ? d.stats.outLosses : d.stats.exactLosses;
-    return `<div class="lb-row">
-      <div class="lb-rank"><span class="rank-badge rank-${i<3?i+1:'other'}">${i+1}</span></div>
-      <div class="lb-user">${escHtml(d.user.name)}</div>
-      <div class="lb-stat text-win">${wins}W</div>
-      <div class="lb-stat text-loss">${losses}L</div>
-      <div class="lb-bar-wrap"><div class="lb-bar ${type==='exact'?'lb-bar-exact':''}" style="width:${Math.min(rate,100)}%"></div></div>
-      <div class="lb-rate" style="color:${type==='exact'?'var(--accent2)':'var(--accent)'}">${pct(rate)}</div>
-    </div>`;
-  }).join('');
-}
 
 // ==========================================
 // MATCHES
@@ -447,12 +354,8 @@ function renderMatches() {
 }
 
 function renderMatchCard(m) {
-  const dist = getPredDist(m.id);
   const seasonName = (db.seasons.find(s=>s.id===m.seasonId)||{name:''}).name;
   const dateStr = m.date ? new Date(matchTimeMs(m)).toLocaleDateString('en-GB',{timeZone:'Asia/Tehran',weekday:'short',day:'numeric',month:'short',year:'numeric'}) : '—';
-  const hPct = dist.total>0 ? Math.round(dist.home/dist.total*100) : 0;
-  const dPct = dist.total>0 ? Math.round(dist.draw/dist.total*100) : 0;
-  const aPct = dist.total>0 ? Math.round(dist.away/dist.total*100) : 0;
 
   // Odds pills (Part 3)
   const o = m.odds || {};
@@ -499,16 +402,14 @@ function renderMatchCard(m) {
       ${oddsPills}
     </div>
     <div class="match-footer">
-      <div class="prediction-dist" title="Prediction distribution">
-        <div class="pred-dist-item"><span class="pred-dist-label">HOME</span><span class="pred-dist-pct pred-dist-home">${hPct}%</span></div>
-        <div class="pred-dist-item"><span class="pred-dist-label">DRAW</span><span class="pred-dist-pct pred-dist-draw">${dPct}%</span></div>
-        <div class="pred-dist-item"><span class="pred-dist-label">AWAY</span><span class="pred-dist-pct pred-dist-away">${aPct}%</span></div>
-        ${matchBets.length > 0 ? `<div class="pred-dist-item"><span class="pred-dist-label">BETS</span><span class="pred-dist-pct" style="color:var(--gold)">${matchBets.length}</span></div>` : ''}
+      <div class="prediction-dist" title="Bets on this match">
+        <div class="pred-dist-item"><span class="pred-dist-label">BETS</span><span class="pred-dist-pct" style="color:var(--gold)">${matchBets.length}</span></div>
+        <div class="pred-dist-item"><span class="pred-dist-label">PENDING</span><span class="pred-dist-pct">${pendingBets}</span></div>
+        <div class="pred-dist-item"><span class="pred-dist-label">SETTLED</span><span class="pred-dist-pct">${settledBets}</span></div>
       </div>
       <div class="flex gap-8">
         ${(!window.Auth || Auth.isAdmin() || (window.SeasonAccess && SeasonAccess.canManageMatch(m))) ? `<button class="btn-icon" title="Edit Match" onclick="editMatch('${m.id}')">✏️</button>` : ''}
         ${(!window.Auth || Auth.isAdmin() || (window.SeasonAccess && SeasonAccess.canManageMatch(m))) && m.status==='upcoming' ? `<button class="odds-edit-btn" onclick="openQuickOdds('${m.id}')">📊 Odds</button>` : ''}
-        <button class="btn-icon" title="Predict (up to 3 per user)" onclick="openMultiPredModal('${m.id}')">📝</button>
         <button class="bet-match-btn" title="Place Bets" onclick="openBetModal('${m.id}')">💰 Bet</button>
         ${(!window.Auth || Auth.isAdmin() || (window.SeasonAccess && SeasonAccess.canManageMatch(m))) && m.status==='finished' && matchBets.length > 0 ? `<button class="odds-edit-btn" style="background:rgba(0,230,118,0.1);border-color:rgba(0,230,118,0.3);color:var(--accent)" onclick="openSettlementPanel('${m.id}')">⚡ Settle</button>` : ''}
         ${(!window.Auth || Auth.isAdmin() || (window.SeasonAccess && SeasonAccess.canManageMatch(m))) ? `<button class="btn-icon" title="Delete" onclick="deleteMatch('${m.id}')" style="color:var(--loss)">🗑️</button>` : ''}
@@ -607,7 +508,7 @@ function editMatch(id) {
 function deleteMatch(id) {
   const m = db.matches.find(m=>m.id===id);
   if (!m) return;
-  confirm2('🗑️','Delete Match',`Delete "${m.homeTeam} vs ${m.awayTeam}"? Predictions, expert picks and bets for this match are removed and pending stakes are refunded.`,()=>{
+  confirm2('🗑️','Delete Match',`Delete "${m.homeTeam} vs ${m.awayTeam}"? Bets for this match are removed and pending stakes are refunded.`,()=>{
     // Refund every pending stake (Users store + per-season bet stores).
     const refundFrom = (store) => {
       const byUser = (store || {})[id] || {};
@@ -622,228 +523,14 @@ function deleteMatch(id) {
     refundFrom(db.bets);
     if (db.seasonBets) for (const season in db.seasonBets) refundFrom(db.seasonBets[season]);
     db.matches = db.matches.filter(x=>x.id!==id);
-    delete db.predictions[id];
     if (db.bets) delete db.bets[id];
-    if (db.seasonPredictions) for (const season in db.seasonPredictions) delete db.seasonPredictions[season][id];
     if (db.seasonBets) for (const season in db.seasonBets) delete db.seasonBets[season][id];
-    if (db.predSubmissions) for (const season in db.predSubmissions) delete db.predSubmissions[season][id];
     save();
     toast('Match deleted — pending stakes refunded','warn');
     renderPage(getCurrentPage());
   });
 }
 
-// ==========================================
-// PREDICTIONS TABLE
-// ==========================================
-function renderPredictionTable() {
-  populateSeasonSelects();
-  const search = (document.getElementById('predSearch')||{value:''}).value.toLowerCase();
-  const statusF = (document.getElementById('predStatusFilter')||{value:''}).value;
-  const seasonF = (document.getElementById('predSeasonFilter')||{value:''}).value;
-
-  let matches = [...db.matches].sort((a,b)=>new Date(b.date)-new Date(a.date));
-  if (search) matches = matches.filter(m=>m.homeTeam.toLowerCase().includes(search)||m.awayTeam.toLowerCase().includes(search));
-  if (statusF) matches = matches.filter(m=>m.status===statusF);
-  if (seasonF) matches = matches.filter(m=>matchInSeason(m, seasonF));
-
-  const wrap = document.getElementById('predTableWrap');
-  if (!wrap) return;
-  if (!matches.length) { wrap.innerHTML='<div class="empty-state"><div class="es-icon">📝</div><div class="es-title">No matches</div><div class="es-msg">Add matches to start predicting</div></div>'; return; }
-
-  let html = `<div class="table-wrap"><table>
-    <thead><tr>
-      <th>Match</th>
-      <th>Date</th>
-      <th>Status</th>`;
-  for (const u of db.users) html += `<th style="min-width:80px">${escHtml(u.name.length>8?u.name.substring(0,8)+'…':u.name)}</th>`;
-  html += `</tr></thead><tbody>`;
-
-  for (const m of matches) {
-    const actualOut = m.status==='finished' ? getActualOutcome(m) : null;
-    html += `<tr>
-      <td><strong>${escHtml(m.homeTeam)} vs ${escHtml(m.awayTeam)}</strong></td>
-      <td style="color:var(--text-secondary);white-space:nowrap">${m.date?new Date(matchTimeMs(m)).toLocaleDateString('en-GB',{timeZone:'Asia/Tehran',day:'numeric',month:'short'}):'—'}</td>
-      <td>${m.status==='finished'?`<span class="stat-chip chip-green">✓ ${m.homeScore}-${m.awayScore}</span>`:`<span class="stat-chip chip-blue">Upcoming</span>`}</td>`;
-
-    for (const u of db.users) {
-      const rawPred = (db.predictions[m.id]||{})[u.id];
-      const arr = Array.isArray(rawPred) ? rawPred : (rawPred ? [rawPred] : []);
-      const isLocked = m.status === 'finished' || (m.date && realNowMs() > matchTimeMs(m));
-
-      // Only admins (or the owner) may add/edit predictions for a column.
-      const canEdit = !window.Auth || Auth.canEditUser(u.id);
-
-      if (!arr.length) {
-        html += `<td>${canEdit ? `<button class="mpred-add" onclick="openMultiPredModal('${m.id}','${u.id}')">+ Add</button>` : '<span class="mpred-empty">—</span>'}</td>`;
-        continue;
-      }
-      let cellHtml = `<div class="mpred-cell">`;
-      for (let i=0; i<arr.length; i++) {
-        const p = arr[i];
-        const label = mpSlotLabel(p);
-        let slotCls = 'mpred-pending';
-        if (actualOut !== null) {
-          const ok = mpEvalPred(p, m);
-          slotCls = ok ? 'mpred-correct' : 'mpred-wrong';
-        }
-        cellHtml += `<span class="${slotCls} mpred-slot" title="P${i+1}: ${label}"><span class="mpred-slot-num">#${i+1}</span>${label}</span>`;
-      }
-      if (arr.length < 3 && !isLocked && canEdit) {
-        cellHtml += `<span class="mpred-add" onclick="openMultiPredModal('${m.id}','${u.id}')">+</span>`;
-      }
-      if (!isLocked && canEdit) {
-        cellHtml += `<span class="mpred-add" style="margin-top:1px" onclick="openMultiPredModal('${m.id}','${u.id}')">✏️</span>`;
-      }
-      cellHtml += `</div>`;
-      html += `<td>${cellHtml}</td>`;
-    }
-    html += `</tr>`;
-  }
-  html += `</tbody></table></div>`;
-  wrap.innerHTML = html;
-}
-
-// ==========================================
-// PREDICTION MODAL
-// ==========================================
-let currentPredMatchId = null;
-let currentPredUserId = null;
-let currentPredData = {};
-
-function openPredModal(matchId, userId) {
-  currentPredMatchId = matchId;
-  currentPredUserId = userId || null;
-  currentPredData = {};
-
-  const m = db.matches.find(m=>m.id===matchId);
-  if (!m) return;
-
-  let html = `<div class="mb-16">
-    <div style="display:flex;align-items:center;justify-content:center;gap:16px;padding:16px;background:var(--bg-primary);border-radius:var(--radius-sm);margin-bottom:16px">
-      <div style="text-align:center"><div style="font-size:32px">${m.homeEmoji||'🟢'}</div><div class="font-condensed fw-bold">${escHtml(m.homeTeam)}</div></div>
-      <div class="font-display" style="font-size:24px;color:var(--text-muted)">VS</div>
-      <div style="text-align:center"><div style="font-size:32px">${m.awayEmoji||'🔵'}</div><div class="font-condensed fw-bold">${escHtml(m.awayTeam)}</div></div>
-    </div>
-  </div>`;
-
-  const usersToShow = userId ? [db.users.find(u=>u.id===userId)] : db.users;
-
-  for (const u of usersToShow) {
-    if (!u) continue;
-    const existing = (db.predictions[matchId]||{})[u.id] || {};
-    currentPredData[u.id] = { outcome: existing.outcome||null, homeGoals: existing.homeGoals??0, awayGoals: existing.awayGoals??0, risk: existing.risk||null };
-
-    html += `<div style="background:var(--bg-primary);border-radius:var(--radius-sm);padding:16px;margin-bottom:12px">
-      <div class="font-condensed fw-bold mb-8" style="font-size:15px;color:var(--text-secondary)">👤 ${escHtml(u.name)}</div>
-      <div class="form-label mb-8">Match Outcome</div>
-      <div class="outcome-group" id="og_${u.id}">
-        <button class="outcome-btn ${existing.outcome==='home'?'selected-home':''}" onclick="selectOutcome('${u.id}','home')">
-          <span class="ob-icon">${m.homeEmoji||'🟢'}</span>
-          <span>${escHtml(m.homeTeam)}</span>
-        </button>
-        <button class="outcome-btn ${existing.outcome==='draw'?'selected-draw':''}" onclick="selectOutcome('${u.id}','draw')">
-          <span class="ob-icon">🤝</span>
-          <span>Draw</span>
-        </button>
-        <button class="outcome-btn ${existing.outcome==='away'?'selected-away':''}" onclick="selectOutcome('${u.id}','away')">
-          <span class="ob-icon">${m.awayEmoji||'🔵'}</span>
-          <span>${escHtml(m.awayTeam)}</span>
-        </button>
-      </div>
-      <div class="form-label mt-12 mb-8">Exact Score Prediction</div>
-      <div class="score-input-row">
-        <div>
-          <input type="number" class="score-input" id="hg_${u.id}" min="0" max="20" value="${existing.homeGoals??0}" oninput="updateScorePred('${u.id}')">
-          <span class="score-team-label">${escHtml(m.homeTeam)}</span>
-        </div>
-        <div class="score-dash">:</div>
-        <div>
-          <input type="number" class="score-input" id="ag_${u.id}" min="0" max="20" value="${existing.awayGoals??0}" oninput="updateScorePred('${u.id}')">
-          <span class="score-team-label">${escHtml(m.awayTeam)}</span>
-        </div>
-      </div>
-      <div class="form-label mt-12 mb-8">Risk Level</div>
-      <div class="risk-group" id="rg_${u.id}">
-        <button class="risk-btn ${existing.risk==='high'?'selected-high':''}" onclick="selectRisk('${u.id}','high')">
-          <span class="rb-icon">🔴</span><span>High</span>
-        </button>
-        <button class="risk-btn ${existing.risk==='mid'?'selected-mid':''}" onclick="selectRisk('${u.id}','mid')">
-          <span class="rb-icon">🟡</span><span>Mid</span>
-        </button>
-        <button class="risk-btn ${existing.risk==='low'?'selected-low':''}" onclick="selectRisk('${u.id}','low')">
-          <span class="rb-icon">🟢</span><span>Low</span>
-        </button>
-      </div>
-    </div>`;
-  }
-
-  document.getElementById('predModalBody').innerHTML = html;
-  openModal('predModal');
-}
-
-function openPredModalForUser(matchId, userId) {
-  openPredModal(matchId, userId);
-}
-
-function selectOutcome(userId, outcome) {
-  if (!currentPredData[userId]) currentPredData[userId] = { outcome:null, homeGoals:0, awayGoals:0, risk:null };
-  currentPredData[userId].outcome = outcome;
-
-  const group = document.getElementById('og_'+userId);
-  if (!group) return;
-  group.querySelectorAll('.outcome-btn').forEach(b=>b.className='outcome-btn');
-  const btns = group.querySelectorAll('.outcome-btn');
-  const map = { home:0, draw:1, away:2 };
-  const cls = { home:'selected-home', draw:'selected-draw', away:'selected-away' };
-  if (btns[map[outcome]]) btns[map[outcome]].className = 'outcome-btn '+cls[outcome];
-}
-
-function selectRisk(userId, risk) {
-  if (!currentPredData[userId]) currentPredData[userId] = { outcome:null, homeGoals:0, awayGoals:0, risk:null };
-  currentPredData[userId].risk = risk;
-
-  const group = document.getElementById('rg_'+userId);
-  if (!group) return;
-  group.querySelectorAll('.risk-btn').forEach(b=>b.className='risk-btn');
-  const btns = group.querySelectorAll('.risk-btn');
-  const map = { high:0, mid:1, low:2 };
-  const cls = { high:'selected-high', mid:'selected-mid', low:'selected-low' };
-  if (btns[map[risk]]) btns[map[risk]].className = 'risk-btn '+cls[risk];
-}
-
-function updateScorePred(userId) {
-  if (!currentPredData[userId]) currentPredData[userId] = { outcome:null, homeGoals:0, awayGoals:0 };
-  const hg = parseInt(document.getElementById('hg_'+userId)?.value)||0;
-  const ag = parseInt(document.getElementById('ag_'+userId)?.value)||0;
-  currentPredData[userId].homeGoals = hg;
-  currentPredData[userId].awayGoals = ag;
-}
-
-function savePrediction() {
-  const matchId = currentPredMatchId;
-  if (!matchId) return;
-  if (!db.predictions[matchId]) db.predictions[matchId] = {};
-
-  let saved = 0;
-  for (const uid in currentPredData) {
-    const d = currentPredData[uid];
-    // read latest score inputs
-    const hg = parseInt(document.getElementById('hg_'+uid)?.value)||0;
-    const ag = parseInt(document.getElementById('ag_'+uid)?.value)||0;
-    db.predictions[matchId][uid] = { outcome: d.outcome, homeGoals: hg, awayGoals: ag, risk: d.risk||null };
-    saved++;
-  }
-
-  save();
-  closeModal('predModal');
-  toast(`${saved} prediction(s) saved ✓`, 'success');
-  renderPage(getCurrentPage());
-}
-
-// ==========================================
-// USER MANAGEMENT
-// ==========================================
 function generateUserId() {
   const ids = new Set(db.users.map(u => u.id));
   let n = 0;
@@ -853,9 +540,6 @@ function generateUserId() {
 
 function getActiveUserCount() {
   return db.users.filter(u => {
-    for (const mid in db.predictions) {
-      if ((db.predictions[mid][u.id] || []).length > 0) return true;
-    }
     for (const mid in (db.bets || {})) {
       if ((db.bets[mid][u.id] || []).length > 0) return true;
     }
@@ -909,17 +593,14 @@ function openDeleteUserModal(uid) {
 }
 
 function _doDeleteUser(uid, withData) {
-  // Full cleanup always: predictions, bets, wallet (with the profile),
-  // expert/season stores, submissions and the login account.
+  // Full cleanup always: bets, wallet (with the profile),
+  // season stores and the login account.
   const wipeFrom = (store) => {
     if (!store) return;
     for (const mid in store) if (store[mid]) delete store[mid][uid];
   };
-  wipeFrom(db.predictions);
   wipeFrom(db.bets);
-  if (db.seasonPredictions) for (const season in db.seasonPredictions) wipeFrom(db.seasonPredictions[season]);
   if (db.seasonBets) for (const season in db.seasonBets) wipeFrom(db.seasonBets[season]);
-  if (db.predSubmissions) for (const season in db.predSubmissions) wipeFrom(db.predSubmissions[season]);
   // Season ownership: owned seasons become admin-managed, never orphaned.
   (db.seasons || []).forEach(season => { if (season.ownerId === uid) delete season.ownerId; });
   (db.matches || []).forEach(m => { if (m.createdBy === uid) delete m.createdBy; });
@@ -949,7 +630,7 @@ function renderUsers() {
     </div>`;
 
   const allStats = getAllUserStats();
-  const sorted = [...allStats].sort((a,b)=>b.stats.outRate-a.stats.outRate);
+  const sorted = [...allStats].sort((a,b)=>b.stats.profit-a.stats.profit);
   const bestId = sorted[0]?.user.id;
   const worstId = sorted[sorted.length-1]?.user.id;
 
@@ -968,12 +649,12 @@ function renderUsers() {
         ${isBest?`<span class="badge-best">BEST</span>`:''}
         ${isWorst?`<span class="badge-worst">WORST</span>`:''}
       </div>
-      <div class="user-rank">${roleBadge} ${streakHtml || `${stats.points} pts · ${pct(stats.outRate)} outcome`}</div>
+      <div class="user-rank">${roleBadge} ${streakHtml || `${stats.profit>=0?'+':''}$${stats.profit.toFixed(2)} · ROI ${pct(stats.roi)}`}</div>
       <div class="user-stats-mini">
-        <div class="user-stat-mini"><div class="user-stat-mini-val">${stats.total}</div><div class="user-stat-mini-lbl">Preds</div></div>
-        <div class="user-stat-mini"><div class="user-stat-mini-val text-win">${stats.outWins}</div><div class="user-stat-mini-lbl">Wins</div></div>
-        <div class="user-stat-mini"><div class="user-stat-mini-val" style="color:var(--gold)">${stats.exactWins}</div><div class="user-stat-mini-lbl">Exact</div></div>
-        <div class="user-stat-mini"><div class="user-stat-mini-val" style="color:var(--accent2)">${stats.points}</div><div class="user-stat-mini-lbl">Pts</div></div>
+        <div class="user-stat-mini"><div class="user-stat-mini-val">${stats.total}</div><div class="user-stat-mini-lbl">Bets</div></div>
+        <div class="user-stat-mini"><div class="user-stat-mini-val text-win">${stats.won}</div><div class="user-stat-mini-lbl">Wins</div></div>
+        <div class="user-stat-mini"><div class="user-stat-mini-val" style="color:var(--gold)">${pct(stats.winRate)}</div><div class="user-stat-mini-lbl">Win%</div></div>
+        <div class="user-stat-mini"><div class="user-stat-mini-val" style="color:var(--accent2)">${pct(stats.roi)}</div><div class="user-stat-mini-lbl">ROI</div></div>
         <div class="user-stat-mini"><div class="user-stat-mini-val text-accent">$${(user.balance??100).toFixed(0)}</div><div class="user-stat-mini-lbl">Wallet</div></div>
       </div>
       ${isAdmin ? `<div class="user-card-actions" onclick="event.stopPropagation()">
@@ -992,33 +673,12 @@ function openUserProfile(userId) {
   document.getElementById('usersGrid').classList.add('hidden');
   document.getElementById('userProfileSection').classList.remove('hidden');
 
-  // Build history (supports up to 3 predictions per match — array-based)
-  const finished = db.matches.filter(m=>m.status==='finished').sort((a,b)=>new Date(b.date)-new Date(a.date));
-  let historyHtml = '';
-  for (const m of finished) {
-    const rawPred = (db.predictions[m.id]||{})[userId];
-    const arr = Array.isArray(rawPred) ? rawPred : (rawPred ? [rawPred] : []);
-    if (!arr.length) {
-      historyHtml += `<div class="history-item"><div class="h-match">${escHtml(m.homeTeam)} vs ${escHtml(m.awayTeam)}</div><span class="h-outcome no-pred">No Prediction</span></div>`;
-      continue;
-    }
-    const slotsHtml = arr.map((p, i) => {
-      const ok = mpEvalPred(p, m);
-      const label = mpSlotLabel(p);
-      return `<span class="h-outcome ${ok?'correct-outcome':'wrong-outcome'}" title="Prediction #${i+1}">#${i+1} ${escHtml(label)}</span>`;
-    }).join('');
-    historyHtml += `<div class="history-item">
-      <div class="h-match">${escHtml(m.homeTeam)} ${m.homeScore}–${m.awayScore} ${escHtml(m.awayTeam)}</div>
-      <div class="h-pred">${slotsHtml}</div>
-    </div>`;
-  }
-
   document.getElementById('userProfileContent').innerHTML = `
     <div class="profile-header">
       <div class="profile-avatar-lg">${initials(user.name)}</div>
       <div>
         <div class="profile-name">${escHtml(user.name)}</div>
-        <div class="text-secondary mt-8">${stats.points} points · ${pct(stats.outRate)} outcome rate · ${pct(stats.exactRate)} exact rate</div>
+        <div class="text-secondary mt-8">${stats.profit>=0?'+':''}$${stats.profit.toFixed(2)} profit · ROI ${pct(stats.roi)} · ${pct(stats.winRate)} win rate</div>
         <div class="flex gap-8 mt-12 flex-wrap">
           ${stats.currentWinStreak>1?`<span class="streak streak-win">🔥 ${stats.currentWinStreak} win streak</span>`:''}
           ${stats.currentLossStreak>1?`<span class="streak streak-loss">❄️ ${stats.currentLossStreak} loss streak</span>`:''}
@@ -1053,34 +713,14 @@ function openUserProfile(userId) {
     </div>
 
     <div class="grid-4 mb-24">
-      <div class="card card-sm text-center">
-        <div class="card-title">Total</div>
-        <div class="stat-value stat-accent">${stats.total}</div>
-        <div class="stat-label">predictions</div>
-      </div>
-      <div class="card card-sm text-center">
-        <div class="card-title">Outcome</div>
-        <div class="stat-value" style="color:var(--accent)">${pct(stats.outRate)}</div>
-        <div class="stat-label">${stats.outWins}W / ${stats.outLosses}L</div>
-      </div>
-      <div class="card card-sm text-center">
-        <div class="card-title">Exact Score</div>
-        <div class="stat-value" style="color:var(--accent2)">${pct(stats.exactRate)}</div>
-        <div class="stat-label">${stats.exactWins}W / ${stats.exactLosses}L</div>
-      </div>
-      <div class="card card-sm text-center">
-        <div class="card-title">Points</div>
-        <div class="stat-value text-gold">${stats.points}</div>
-        <div class="stat-label">total points</div>
-      </div>
-    </div>
-
-    <div class="section-title mb-0"><span class="icon">🎯</span> Multi-Prediction Stats <span style="font-size:10px;color:var(--text-muted);font-weight:400">(up to 3 per match)</span></div>
-    <div class="mt-12 mb-24">${renderPredictionStatsCard(user.id)}</div>
-
-    <div class="section-title mb-0"><span class="icon">📜</span> Prediction History</div>
-    <div class="card" style="padding:0;margin-top:16px;max-height:400px;overflow-y:auto">
-      ${historyHtml || '<div class="empty-state"><div class="es-msg">No finished match predictions yet</div></div>'}
+      <div class="card card-sm text-center"><div class="card-title">Settled Bets</div>
+        <div class="stat-value stat-accent">${stats.total}</div><div class="stat-label">${stats.won}W / ${stats.lost}L</div></div>
+      <div class="card card-sm text-center"><div class="card-title">Win Rate</div>
+        <div class="stat-value" style="color:var(--accent)">${pct(stats.winRate)}</div><div class="stat-label">settled only</div></div>
+      <div class="card card-sm text-center"><div class="card-title">Profit</div>
+        <div class="stat-value" style="color:${stats.profit>=0?'var(--win)':'var(--loss)'}">${stats.profit>=0?'+':''}$${stats.profit.toFixed(2)}</div><div class="stat-label">staked $${stats.staked.toFixed(2)}</div></div>
+      <div class="card card-sm text-center"><div class="card-title">ROI</div>
+        <div class="stat-value text-gold">${pct(stats.roi)}</div><div class="stat-label">settled ROI</div></div>
     </div>
 
     <!-- PART 5: Tabbed betting/wallet section -->
@@ -1116,58 +756,21 @@ function renameUser(userId) {
 // RANKINGS PAGE
 // ==========================================
 function renderRankings() {
-  const allStats = getAllUserStats();
-  const sortedOut = [...allStats].sort((a,b)=>b.stats.outRate-a.stats.outRate||b.stats.outWins-a.stats.outWins);
-  const sortedExact = [...allStats].sort((a,b)=>b.stats.exactRate-a.stats.exactRate||b.stats.exactWins-a.stats.exactWins);
-  const sortedPts = [...allStats].sort((a,b)=>b.stats.points-a.stats.points);
-
-  renderFullLeaderboard('fullOutcomeBoard', sortedOut, 'outcome');
-  renderFullLeaderboard('fullExactBoard', sortedExact, 'exact');
-
-  // Points board
-  document.getElementById('pointsBoard').innerHTML = `<div class="table-wrap"><table>
-    <thead><tr>
-      <th>Rank</th><th>Player</th><th>Points</th><th>Outcome W</th><th>Exact W</th><th>Total Preds</th>
-    </tr></thead>
-    <tbody>
-      ${sortedPts.map((d,i)=>`<tr>
-        <td><span class="rank-badge rank-${i<3?i+1:'other'}">${i+1}</span></td>
-        <td><strong>${escHtml(d.user.name)}</strong></td>
-        <td><span class="font-display" style="font-size:20px;color:var(--gold)">${d.stats.points}</span></td>
-        <td class="text-win">${d.stats.outWins}</td>
-        <td style="color:var(--accent2)">${d.stats.exactWins}</td>
-        <td class="text-secondary">${d.stats.total}</td>
-      </tr>`).join('')}
-    </tbody>
-  </table></div>`;
-
-  // SMART LEADERBOARD (Part — Multi-Prediction)
-  renderSmartLeaderboard();
-  // Part 6: dedicated Prediction Leaderboard (all 3 slots counted separately)
-  renderPredictionLeaderboard();
+  const rows = db.users.map(u=>({user:u,stats:getUserStats(u.id)}))
+    .sort((x,y)=>y.stats.profit-x.stats.profit || y.stats.roi-x.stats.roi);
+  const el=document.getElementById('rankingsBoard'); if(!el) return;
+  el.innerHTML = `<div class="table-wrap"><table class="hist-table">
+    <thead><tr><th>Rank</th><th>Player</th><th>Settled</th><th>Won</th><th>Lost</th>
+    <th>Win%</th><th>Staked</th><th>Profit</th><th>ROI</th></tr></thead>
+    <tbody>${rows.map((r,i)=>`<tr>
+      <td><span class="rank-badge rank-${i<3?i+1:'other'}">${i+1}</span></td>
+      <td><strong>${escHtml(r.user.name)}</strong></td><td>${r.stats.total}</td>
+      <td class="text-win">${r.stats.won}</td><td class="text-loss">${r.stats.lost}</td>
+      <td>${pct(r.stats.winRate)}</td><td>$${r.stats.staked.toFixed(2)}</td>
+      <td class="${r.stats.profit>=0?'text-win':'text-loss'}">${r.stats.profit>=0?'+':''}$${r.stats.profit.toFixed(2)}</td>
+      <td class="${r.stats.roi>=0?'text-win':'text-loss'}">${pct(r.stats.roi)}</td></tr>`).join('')}
+    </tbody></table></div>`;
 }
-
-function renderFullLeaderboard(containerId, data, type) {
-  const el = document.getElementById(containerId);
-  const header = el.querySelector('.leaderboard-header');
-  const rows = data.map((d,i)=>{
-    const rate = type==='outcome' ? d.stats.outRate : d.stats.exactRate;
-    const wins = type==='outcome' ? d.stats.outWins : d.stats.exactWins;
-    const losses = type==='outcome' ? d.stats.outLosses : d.stats.exactLosses;
-    return `<div class="lb-row">
-      <div class="lb-rank"><span class="rank-badge rank-${i<3?i+1:'other'}">${i+1}</span></div>
-      <div class="lb-user">${escHtml(d.user.name)}</div>
-      <div class="lb-stat text-win">${wins}W</div>
-      <div class="lb-stat text-loss">${losses}L</div>
-      <div class="lb-bar-wrap"><div class="lb-bar ${type==='exact'?'lb-bar-exact':''}" style="width:${Math.min(rate,100)}%"></div></div>
-      <div class="lb-rate" style="color:${type==='exact'?'var(--accent2)':'var(--accent)'}">${pct(rate)}</div>
-    </div>`;
-  }).join('') || '<div class="empty-state" style="padding:24px"><div class="es-msg">No data yet</div></div>';
-  el.innerHTML = '';
-  if (header) el.appendChild(header);
-  el.insertAdjacentHTML('beforeend', rows);
-}
-
 
 // Chart.js is lazy-loaded (self-hosted) only when a chart tab is first opened,
 // so it no longer blocks the initial page load.
@@ -1325,7 +928,7 @@ function restoreBackup() {
 }
 
 function confirmReset() {
-  confirm2('🗑️','Reset All Data','This permanently deletes ALL matches, predictions, bets and accounts in this browser and logs you out. The next account created becomes admin. This cannot be undone.',()=>{
+  confirm2('🗑️','Reset All Data','This permanently deletes ALL matches, bets, methods and accounts in this browser and logs you out. The next account created becomes admin. This cannot be undone.',()=>{
     db = defaultData();
     save();
     try {
@@ -1541,7 +1144,6 @@ if (!db.bets) { db.bets = {}; save(); }
 // ==========================================
 // MULTI-BET STORAGE API  (Part 4)
 // Centralizes the rules for bets[matchId][userId] = [bet1, bet2, bet3]
-// Mirror of the multi-prediction API from Part 2.
 // ==========================================
 
 const MAX_BETS_PER_MATCH = 3;
@@ -1657,8 +1259,8 @@ function _doOpenBetModal(matchId) {
     // Load any existing pending bets as editable slots; start with one blank slot otherwise
     const existing = mbGetBets(matchId, u.id).filter(b => b.status === 'pending');
     _mbState[u.id] = existing.length
-      ? existing.map(b => ({ market:b.market||'result', selection:b.selection||null, stake:String(b.stake||''), error:'', _origId:b.id, _origStake:b.stake||0, _exactOdds:b.odds||0 }))
-      : [{ market:'result', selection:null, stake:'', error:'' }];
+      ? existing.map(b => ({ market:b.market||'result', selection:b.selection||null, stake:String(b.stake||''), error:'', _origId:b.id, _origStake:b.stake||0, _exactOdds:b.odds||0, methodId:b.methodId||'', paper:!!b.paper, modelProb:b.modelProb||'', note:b.note||'', closingOdds:b.closingOdds||'' }))
+      : [{ market:'result', selection:null, stake:'', error:'', methodId:(db.activeMethodId||''), paper:false, modelProb:'', note:'', closingOdds:'' }];
   });
 
   document.getElementById('betModalTitle').textContent =
@@ -2080,7 +1682,7 @@ function _mbRenderStake(uid, idx, sl, o, m, isLocked) {
       <div class="stake-error" id="mbErr_${uid}_${idx}">${sl.error||''}</div>
     </div>
     <div id="mbSlip_${uid}_${idx}">${_mbRenderSlip(uid, idx, sl, o, m)}</div>
-  </div>`;
+  </div>${window.MethodLab ? MethodLab.slotFields(uid, idx, sl) : ''}`;
 }
 
 /* Variant of `_getOddsForSelection` that uses per-slot DOM element ids. */
@@ -2129,7 +1731,7 @@ function _mbRenderSlip(uid, idx, sl, o, m) {
 function mbAddSlot(uid) {
   if (!_mbState[uid]) return;
   if (_mbState[uid].length >= MAX_BETS_PER_MATCH) { toast(`Max ${MAX_BETS_PER_MATCH} bets per user`,'warn'); return; }
-  _mbState[uid].push({ market:'result', selection:null, stake:'', error:'' });
+  _mbState[uid].push({ market:'result', selection:null, stake:'', error:'', methodId:(db.activeMethodId||''), paper:false, modelProb:'', note:'', closingOdds:'' });
   _mbReRenderSlots(uid);
 }
 
@@ -2234,6 +1836,11 @@ function confirmAllBets() {
         const oEl = document.getElementById(`exactOdds_${u.id}_${i}`);
         if (oEl && parseFloat(oEl.value) >= 1.01) sl._exactOdds = parseFloat(oEl.value);
       }
+      const mlM=document.getElementById(`mlMethod_${u.id}_${i}`); if(mlM) sl.methodId=mlM.value;
+      const mlP=document.getElementById(`mlPaper_${u.id}_${i}`); if(mlP) sl.paper=(mlP.value==='paper');
+      const mlPr=document.getElementById(`mlProb_${u.id}_${i}`); if(mlPr) sl.modelProb=mlPr.value;
+      const mlN=document.getElementById(`mlNote_${u.id}_${i}`); if(mlN) sl.note=mlN.value;
+      const mlC=document.getElementById(`mlClose_${u.id}_${i}`); if(mlC) sl.closingOdds=mlC.value;
     });
 
     const prevBets    = (db.bets[_betMatchId][u.id] || []);
@@ -2262,18 +1869,18 @@ function confirmAllBets() {
           const diff = stake - orig.stake;  // positive = extra deduction; negative = refund
           if (diff > u.balance) { errors.push(`${u.name} bet #${i+1}: insufficient balance`); return; }
           u.balance = parseFloat((u.balance - diff).toFixed(2));
-          finalBets.push({ ...orig, market:sl.market, selection:sl.selection, stake, odds, goalLine:o.goalLine||2.5, updatedAt:new Date().toISOString() });
+          finalBets.push({ ...orig, market:sl.market, selection:sl.selection, stake, odds, goalLine:o.goalLine||2.5, methodId:sl.methodId||null, paper:!!sl.paper, modelProb:parseFloat(sl.modelProb)||null, note:sl.note||'', closingOdds:parseFloat(sl.closingOdds)||null, updatedAt:new Date().toISOString() });
         } else {
           // Bet was already settled — treat as a new bet
           if (stake > u.balance) { errors.push(`${u.name} bet #${i+1}: insufficient balance`); return; }
           u.balance = parseFloat((u.balance - stake).toFixed(2));
-          finalBets.push(_mbBuildBet(u.id, sl.market, sl.selection, stake, odds, o, finalBets.length));
+          finalBets.push(_mbBuildBet(u.id, sl.market, sl.selection, stake, odds, o, finalBets.length, sl));
         }
       } else {
         // Brand-new bet
         if (stake > u.balance) { errors.push(`${u.name} bet #${i+1}: insufficient balance`); return; }
         u.balance = parseFloat((u.balance - stake).toFixed(2));
-        finalBets.push(_mbBuildBet(u.id, sl.market, sl.selection, stake, odds, o, finalBets.length));
+        finalBets.push(_mbBuildBet(u.id, sl.market, sl.selection, stake, odds, o, finalBets.length, sl));
       }
       placed++;
     });
@@ -2290,7 +1897,7 @@ function confirmAllBets() {
   renderPage(getCurrentPage());
 }
 
-function _mbBuildBet(uid, market, selection, stake, odds, o, seq) {
+function _mbBuildBet(uid, market, selection, stake, odds, o, seq, sl) {
   return {
     id:        'bet_' + Date.now() + '_' + uid + '_' + seq,
     matchId:   _betMatchId,
@@ -2298,6 +1905,11 @@ function _mbBuildBet(uid, market, selection, stake, odds, o, seq) {
     market, selection, stake, odds,
     goalLine:  o.goalLine || 2.5,
     status:    'pending',
+    methodId:  (sl && sl.methodId) || null,
+    paper:     !!(sl && sl.paper),
+    modelProb: (sl && parseFloat(sl.modelProb)) || null,
+    note:      (sl && sl.note) || '',
+    closingOdds:(sl && parseFloat(sl.closingOdds)) || null,
     placedAt:  new Date().toISOString(),
   };
 }
@@ -2605,7 +2217,7 @@ function settleMatchNow() {
    ─────────────────────── */
 function getBettingStats(uid = null) {
   let total = 0, won = 0, lost = 0, pending = 0, voided = 0;
-  let totalStaked = 0, totalProfit = 0, totalReturns = 0;
+  let totalStaked = 0, settledStaked = 0, totalProfit = 0, totalReturns = 0;
 
   for (const mid in (db.bets || {})) {
     const userMap = db.bets[mid];
@@ -2614,6 +2226,7 @@ function getBettingStats(uid = null) {
       for (const bet of (userMap[u] || [])) {
         total++;
         totalStaked += bet.stake || 0;
+        if (bet.status === 'won' || bet.status === 'lost') settledStaked += bet.stake || 0;
         if (bet.status === 'won')     { won++;     totalProfit  += bet.profit || 0;  totalReturns += bet.returns || 0; }
         else if (bet.status === 'lost')  { lost++;    totalProfit  += bet.profit || 0; }
         else if (bet.status === 'pending') pending++;
@@ -2624,10 +2237,10 @@ function getBettingStats(uid = null) {
 
   const settled   = won + lost;
   const winRate   = settled > 0 ? (won / settled * 100) : 0;
-  const roi       = totalStaked > 0 ? (totalProfit / totalStaked * 100) : 0;
+  const roi       = settledStaked > 0 ? (totalProfit / settledStaked * 100) : 0; // settled only
 
   return { total, won, lost, pending, voided, settled,
-           totalStaked, totalProfit, totalReturns, winRate, roi };
+           totalStaked, settledStaked, totalProfit, totalReturns, winRate, roi };
 }
 
 /* ── COLLECT ALL BETS FOR A USER (flat list, enriched) ── */
@@ -2922,203 +2535,6 @@ function toggleHistoryBlock(uid) {
 let _p5SortCol = 'profit', _p5SortDir = -1;
 let _p5Charts = {};
 
-function renderProfitLeaderboard() {
-  const rows = db.users.map(u => {
-    const s = getBettingStats(u.id);
-    return { user: u, ...s };
-  });
-
-  // Sort
-  const colMap = {
-    name:    r => r.user.name,
-    bal:     r => r.balance ?? 100,
-    profit:  r => r.totalProfit,
-    roi:     r => r.roi,
-    wr:      r => r.winRate,
-    bets:    r => r.total,
-  };
-  rows.sort((a,b) => {
-    const av = colMap[_p5SortCol]?.(a) ?? 0;
-    const bv = colMap[_p5SortCol]?.(b) ?? 0;
-    return typeof av === 'string'
-      ? av.localeCompare(bv) * _p5SortDir
-      : (av - bv) * _p5SortDir;
-  });
-
-  const sorted = rows;
-  const bestProfit = [...rows].sort((a,b)=>b.totalProfit-a.totalProfit)[0];
-  const bestROI    = [...rows].filter(r=>r.total>0).sort((a,b)=>b.roi-a.roi)[0];
-
-  // Highlight cards
-  const p5mp = document.getElementById('p5MostProfitable');
-  if (p5mp && bestProfit) {
-    p5mp.innerHTML = `
-      <div class="profit-crown">👑 MOST PROFITABLE</div>
-      <div class="profit-winner-name">${escHtml(bestProfit.user.name)}</div>
-      <div class="profit-winner-val" style="color:${bestProfit.totalProfit>=0?'var(--win)':'var(--loss)'}">${bestProfit.totalProfit>=0?'+':''}$${bestProfit.totalProfit.toFixed(2)}</div>
-      <div class="profit-winner-sub">${bestProfit.total} bets · ${pct(bestProfit.winRate)} win rate · $${bestProfit.totalStaked.toFixed(2)} staked</div>`;
-  }
-  const p5br = document.getElementById('p5BestROI');
-  if (p5br && bestROI) {
-    p5br.innerHTML = `
-      <div class="profit-crown roi-crown">📈 BEST ROI</div>
-      <div class="profit-winner-name">${escHtml(bestROI.user.name)}</div>
-      <div class="profit-winner-val" style="color:${bestROI.roi>=0?'var(--accent3)':'var(--loss)'}">${pct(bestROI.roi)}</div>
-      <div class="profit-winner-sub">${bestROI.total} bets · ${bestROI.totalProfit>=0?'+':''}$${bestROI.totalProfit.toFixed(2)} profit · $${bestROI.totalStaked.toFixed(2)} staked</div>`;
-  }
-
-  // Leaderboard table
-  function thSort(col, label) {
-    const isActive = _p5SortCol === col;
-    const cls = isActive ? (_p5SortDir === -1 ? 'th-sort-desc' : 'th-sort-asc') : '';
-    return `<th class="${cls}" onclick="_p5Sort('${col}')">${label}</th>`;
-  }
-  const profitRankMap = {};
-  [...rows].sort((a,b)=>b.totalProfit-a.totalProfit).forEach((r,i)=>profitRankMap[r.user.id]=i+1);
-
-  document.getElementById('profitLbTable').innerHTML = `<div class="table-wrap"><table>
-    <thead><tr>
-      <th>Rank</th>
-      ${thSort('name','Player')}
-      ${thSort('bal','Balance')}
-      ${thSort('profit','Net Profit')}
-      ${thSort('roi','ROI %')}
-      ${thSort('wr','Win Rate')}
-      ${thSort('bets','Total Bets')}
-    </tr></thead>
-    <tbody>
-    ${sorted.map((r, i) => {
-      const rank = profitRankMap[r.user.id];
-      const isChampion = rank === 1 && r.totalProfit > 0;
-      return `<tr ${isChampion?'style="background:rgba(255,215,0,0.04)"':''}>
-        <td>
-          <span class="plb-rank plb-rank-${rank<=3?rank:'n'}">${rank <= 3 ? ['🥇','🥈','🥉'][rank-1] : rank}</span>
-        </td>
-        <td>
-          <strong>${escHtml(r.user.name)}</strong>
-          ${isChampion ? ' <span class="fav-market-chip" style="font-size:9px">LEADER</span>' : ''}
-        </td>
-        <td class="${r.user.balance >= (r.user.initialBalance??100) ? 'val-pos' : 'val-neg'}">$${(r.user.balance??100).toFixed(2)}</td>
-        <td class="${r.totalProfit>0?'val-pos':r.totalProfit<0?'val-neg':'val-zero'}">${r.totalProfit>=0?'+':''}$${r.totalProfit.toFixed(2)}</td>
-        <td class="${r.roi>0?'val-pos':r.roi<0?'val-neg':'val-zero'}">${pct(r.roi)}</td>
-        <td class="${r.winRate>50?'val-pos':r.winRate>0&&r.winRate<50?'val-neg':'val-zero'}">${pct(r.winRate)}</td>
-        <td style="color:var(--text-secondary)">${r.total}</td>
-      </tr>`;
-    }).join('')}
-    </tbody>
-  </table></div>`;
-
-  // Charts
-  _p5BuildCharts(rows);
-
-  // Monthly betting stats
-  _p5BuildMonthly();
-
-  // Part 6: dedicated ROI Leaderboard (all 3 bets counted separately)
-  renderROILeaderboard();
-}
-
-function _p5Sort(col) {
-  if (_p5SortCol === col) _p5SortDir *= -1;
-  else { _p5SortCol = col; _p5SortDir = -1; }
-  renderProfitLeaderboard();
-}
-
-function _p5BuildCharts(rows) {
-  if (typeof Chart === 'undefined') {
-    ensureChartJs().then(() => _p5BuildCharts(rows)).catch(() => {});
-    return;
-  }
-  ['p5ChartProfit','p5ChartROI','p5ChartBalance'].forEach(id => {
-    if (_p5Charts[id]) { _p5Charts[id].destroy(); delete _p5Charts[id]; }
-  });
-  const isDark = document.documentElement.dataset.theme !== 'light';
-  const gc = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
-  const tc = isDark ? '#8890aa' : '#4a5568';
-  const labels = rows.map(r => r.user.name);
-  const base = (yTitle) => ({
-    responsive:true, maintainAspectRatio:false,
-    plugins:{ legend:{display:false} },
-    scales:{
-      x:{ ticks:{color:tc,font:{family:'Barlow Condensed',size:10}}, grid:{color:gc} },
-      y:{ ticks:{color:tc,font:{family:'Barlow Condensed',size:10}}, grid:{color:gc}, title:{ display:!!yTitle, text:yTitle, color:tc, font:{size:11} } }
-    }
-  });
-
-  const profits = rows.map(r => parseFloat(r.totalProfit.toFixed(2)));
-  _p5Charts['p5ChartProfit'] = new Chart(document.getElementById('p5ChartProfit'), {
-    type:'bar',
-    data:{ labels, datasets:[{ data:profits,
-      backgroundColor: profits.map(v=>v>=0?'rgba(0,230,118,0.55)':'rgba(255,82,82,0.55)'),
-      borderColor:     profits.map(v=>v>=0?'#00e676':'#ff5252'),
-      borderWidth:2, borderRadius:4 }] },
-    options:base('$')
-  });
-
-  const rois = rows.map(r => parseFloat(r.roi.toFixed(1)));
-  _p5Charts['p5ChartROI'] = new Chart(document.getElementById('p5ChartROI'), {
-    type:'bar',
-    data:{ labels, datasets:[{ data:rois,
-      backgroundColor: rois.map(v=>v>=0?'rgba(79,195,247,0.55)':'rgba(255,107,53,0.55)'),
-      borderColor:     rois.map(v=>v>=0?'#4fc3f7':'#ff6b35'),
-      borderWidth:2, borderRadius:4 }] },
-    options:base('%')
-  });
-
-  const curBal  = rows.map(r => parseFloat((r.user.balance??100).toFixed(2)));
-  const initBal = rows.map(r => r.user.initialBalance??100);
-  _p5Charts['p5ChartBalance'] = new Chart(document.getElementById('p5ChartBalance'), {
-    type:'bar',
-    data:{ labels, datasets:[
-      { label:'Current Balance', data:curBal,  backgroundColor:'rgba(0,230,118,0.5)',  borderColor:'#00e676', borderWidth:2, borderRadius:4 },
-      { label:'Initial Balance', data:initBal, backgroundColor:'rgba(255,255,255,0.08)', borderColor:'rgba(255,255,255,0.2)', borderWidth:2, borderRadius:4 },
-    ]},
-    options:{ responsive:true, maintainAspectRatio:false,
-      plugins:{ legend:{ display:true, labels:{ color:tc, font:{family:'Barlow Condensed',size:11} } } },
-      scales:{ x:{ ticks:{color:tc,font:{family:'Barlow Condensed',size:10}}, grid:{color:gc} },
-               y:{ ticks:{color:tc,font:{family:'Barlow Condensed',size:10}}, grid:{color:gc} } } }
-  });
-}
-
-function _p5BuildMonthly() {
-  const map = {};
-  for (const mid in (db.bets||{})) {
-    const m = db.matches.find(m=>m.id===mid);
-    if (!m || m.status!=='finished') continue;
-    const d = new Date(matchTimeMs(m));
-    if (isNaN(d)) continue;
-    const key = d.getFullYear()+'-'+(d.getMonth()+1).toString().padStart(2,'0');
-    const lbl = d.toLocaleString('default',{month:'short',year:'numeric'});
-    if (!map[key]) map[key]={ label:lbl, bets:0, won:0, lost:0, stake:0, profit:0 };
-    for (const uid in db.bets[mid]) {
-      for (const bet of db.bets[mid][uid]) {
-        if (bet.status==='pending'||bet.status==='void') continue;
-        map[key].bets++;
-        map[key].stake += bet.stake;
-        map[key].profit += (bet.profit||0);
-        if (bet.status==='won') map[key].won++;
-        else map[key].lost++;
-      }
-    }
-  }
-  const months = Object.values(map).sort((a,b)=>a.label.localeCompare(b.label));
-  const el = document.getElementById('p5MonthlyStats');
-  if (!el) return;
-  if (!months.length) { el.innerHTML='<div class="empty-state"><div class="es-msg">No finished match bets yet</div></div>'; return; }
-  el.innerHTML = `<div class="monthly-stats-grid">${months.map(m=>{
-    const wr = (m.won+m.lost)>0 ? (m.won/(m.won+m.lost)*100).toFixed(0) : 0;
-    const profColor = m.profit>=0?'var(--win)':'var(--loss)';
-    return `<div class="monthly-stat-card">
-      <div class="msc-month">${m.label}</div>
-      <div class="msc-row"><span>Total Bets</span><strong style="color:var(--accent)">${m.bets}</strong></div>
-      <div class="msc-row"><span>Won / Lost</span><strong><span style="color:var(--win)">${m.won}</span> / <span style="color:var(--loss)">${m.lost}</span></strong></div>
-      <div class="msc-row"><span>Win Rate</span><strong style="color:var(--gold)">${wr}%</strong></div>
-      <div class="msc-row"><span>Staked</span><strong style="color:var(--accent3)">$${m.stake.toFixed(2)}</strong></div>
-      <div class="msc-row"><span>Net P&L</span><strong style="color:${profColor}">${m.profit>=0?'+':''}$${m.profit.toFixed(2)}</strong></div>
-    </div>`;
-  }).join('')}</div>`;
-}
-
 /* ── USER PROFILE TABS (Part 5) ── */
 function switchProfileTab(uid, tab) {
   const el = document.getElementById('profileTabContent_'+uid);
@@ -3226,7 +2642,7 @@ function _buildProfileWallet(uid) {
 /* ── CSV EXPORT ── */
 function exportCSV() {
   const rows = [];
-  const headers = ['Player','Match','Date','Market','Selection','Stake','Odds','Result','Profit/Loss','Balance After'];
+  const headers = ['Player','Match','Date','Market','Selection','Stake','Odds','Result','Profit/Loss','Balance After','Method','Paper','ModelProb','ClosingOdds','Note'];
   rows.push(headers);
   for (const mid in (db.bets||{})) {
     const m = db.matches.find(m=>m.id===mid);
@@ -3239,7 +2655,9 @@ function exportCSV() {
           dt, bet.market, bet.selection,
           bet.stake.toFixed(2), bet.odds.toFixed(2),
           bet.status, (bet.profit||0).toFixed(2),
-          bet.balanceAfter !== undefined ? parseFloat(bet.balanceAfter).toFixed(2) : ''
+          bet.balanceAfter !== undefined ? parseFloat(bet.balanceAfter).toFixed(2) : '',
+          ((db.methods||[]).find(x=>x.id===bet.methodId)||{}).name||'', bet.paper?'paper':'real',
+          bet.modelProb||'', bet.closingOdds||'', bet.note||''
         ]);
       }
     }
@@ -3251,655 +2669,6 @@ function exportCSV() {
   a.href=url; a.download=`kdb_bets_${new Date().toISOString().slice(0,10)}.csv`;
   a.click(); URL.revokeObjectURL(url);
   toast('CSV exported ✓','success');
-}
-
-// ==========================================
-// MULTI-PREDICTION SYSTEM
-// ==========================================
-
-const MAX_PREDS_PER_MATCH = 3;
-
-/* ============================================================
-   MULTI-PREDICTION STORAGE API  (Part 2)
-   Centralized, backward-compatible access to:
-       db.predictions[matchId][userId] = [ pred1, pred2, pred3 ]
-   Rules enforced here, at the data layer:
-     • Up to MAX_PREDS_PER_MATCH (3) predictions per user per match
-     • Each prediction is stored independently as its own array item
-     • Predictions can be edited / deleted only before the match starts
-     • Predictions are locked once the match has started / finished
-     • Legacy single-object predictions are read as a 1-element array
-   These helpers are ADDITIVE — existing inline access keeps working
-   unchanged; new/refactored code can route through this API to get
-   the rules enforced consistently.
-   ============================================================ */
-
-/* Normalize any stored value (legacy single object OR new array) into an array. */
-function mpNormalizePredList(raw) {
-  if (Array.isArray(raw)) return raw;
-  if (raw && typeof raw === 'object') return [{ type: 'result', ...raw }];
-  return [];
-}
-
-/* Resolve a match argument that may be either a matchId string or a match object. */
-function mpResolveMatch(matchOrId) {
-  if (matchOrId && typeof matchOrId === 'object') return matchOrId;
-  return db.matches.find(m => m.id === matchOrId) || null;
-}
-
-/* A match is locked once it is finished OR its kickoff time has passed. */
-function mpIsMatchLocked(matchOrId) {
-  const m = mpResolveMatch(matchOrId);
-  if (!m) return false;
-  if (m.status === 'finished') return true;
-  return !!(m.date && realNowMs() > matchTimeMs(m));
-}
-
-/* Read a user's predictions for a match as a normalized array (never null). */
-function mpGetPredictions(matchId, userId) {
-  return mpNormalizePredList((db.predictions[matchId] || {})[userId]);
-}
-
-/* How many more predictions this user may still add for this match. */
-function mpRemainingSlots(matchId, userId) {
-  return Math.max(0, MAX_PREDS_PER_MATCH - mpGetPredictions(matchId, userId).length);
-}
-
-/* Whether a user can still add a prediction (match unlocked AND under the cap). */
-function mpCanAddPrediction(matchId, userId) {
-  return !mpIsMatchLocked(matchId) && mpRemainingSlots(matchId, userId) > 0;
-}
-
-/* Replace a user's full prediction list (enforces lock + 3-cap).
-   Passing an empty list clears the user's predictions for the match.
-   Returns the stored array, or null if the match is locked. */
-function mpSetPredictions(matchId, userId, predictions) {
-  if (mpIsMatchLocked(matchId)) return null;
-  const list = (predictions || []).slice(0, MAX_PREDS_PER_MATCH);
-  if (!db.predictions[matchId]) db.predictions[matchId] = {};
-  if (list.length) db.predictions[matchId][userId] = list;
-  else delete db.predictions[matchId][userId];
-  save();
-  return list;
-}
-
-/* Append one prediction (enforces lock + 3-cap).
-   Returns the new array, or null if the match is locked or already full. */
-function mpAddPrediction(matchId, userId, prediction) {
-  if (!mpCanAddPrediction(matchId, userId)) return null;
-  const list = mpGetPredictions(matchId, userId);
-  list.push(prediction);
-  return mpSetPredictions(matchId, userId, list);
-}
-
-/* Edit one prediction slot in place (enforces lock).
-   Returns the new array, or null if the match is locked or index is invalid. */
-function mpUpdatePrediction(matchId, userId, index, prediction) {
-  if (mpIsMatchLocked(matchId)) return null;
-  const list = mpGetPredictions(matchId, userId);
-  if (index < 0 || index >= list.length) return null;
-  list[index] = prediction;
-  return mpSetPredictions(matchId, userId, list);
-}
-
-/* Delete one prediction slot (enforces lock).
-   Returns the new array, or null if the match is locked or index is invalid. */
-function mpDeletePrediction(matchId, userId, index) {
-  if (mpIsMatchLocked(matchId)) return null;
-  const list = mpGetPredictions(matchId, userId);
-  if (index < 0 || index >= list.length) return null;
-  list.splice(index, 1);
-  return mpSetPredictions(matchId, userId, list);
-}
-
-/* ── LABEL HELPERS ── */
-function mpSlotLabel(p) {
-  const type = p.type || 'result';
-  if (type === 'result' || p.outcome) {
-    return p.outcome === 'home' ? 'H Win' : p.outcome === 'draw' ? 'Draw' : p.outcome === 'away' ? 'A Win' : '—';
-  }
-  if (type === 'exact') return `${p.homeGoals ?? 0}-${p.awayGoals ?? 0}`;
-  if (type === 'btts') return p.value === 'yes' ? 'BTTS Y' : 'BTTS N';
-  if (type === 'goals') {
-    const gl = p.goalLine || 2.5;
-    return p.value === 'over' ? `O${gl}` : `U${gl}`;
-  }
-  return '—';
-}
-
-/* ── EVALUATE SINGLE PREDICTION SLOT ── */
-function mpEvalPred(p, m) {
-  const type = p.type || 'result';
-  const hs = m.homeScore ?? 0, as = m.awayScore ?? 0;
-  const ao = getActualOutcome(m);
-  if (type === 'result' || p.outcome) return p.outcome === ao;
-  if (type === 'exact') {
-    if (p.homeGoals === hs && p.awayGoals === as) return true;
-    // Part 3: an exact-score pick also counts as correct when its implied
-    // outcome (home/draw/away) matches the real result.
-    return mpImpliedOutcome(p.homeGoals, p.awayGoals) === ao;
-  }
-  if (type === 'btts') {
-    const btts = hs > 0 && as > 0;
-    return p.value === 'yes' ? btts : !btts;
-  }
-  if (type === 'goals') {
-    const gl = parseFloat(p.goalLine || 2.5);
-    const total = hs + as;
-    return p.value === 'over' ? total > gl : total < gl;
-  }
-  return false;
-}
-
-/* ── OUTCOME IMPLIED BY A SCORELINE (Part 3) ──
-   Lets exact-score picks earn outcome credit when the precise score misses. */
-function mpImpliedOutcome(hg, ag) {
-  if (hg > ag) return 'home';
-  if (hg < ag) return 'away';
-  return 'draw';
-}
-
-/* ── SCORE A SINGLE PREDICTION SLOT (Part 3) ──
-   Returns { correct, points }. Correctness comes from mpEvalPred (which now
-   credits exact-score picks for a matching outcome). Points granularity:
-     • exact scoreline hit ............ 3 pts
-     • any other correct slot ......... 1 pt   (incl. outcome-only exact)
-     • wrong .......................... 0 pts                                */
-function mpScorePred(p, m) {
-  const correct = mpEvalPred(p, m);
-  if (!correct) return { correct: false, points: 0 };
-  const type = p.type || 'result';
-  if (type === 'exact' && !p.outcome) {
-    const hs = m.homeScore ?? 0, as = m.awayScore ?? 0;
-    const exactHit = p.homeGoals === hs && p.awayGoals === as;
-    return { correct: true, points: exactHit ? 3 : 1 };
-  }
-  return { correct: true, points: 1 };
-}
-
-/* ── MULTI-PREDICTION MODAL STATE ── */
-let _mpMatchId = null;
-let _mpUserId  = null;      // null = all users
-let _mpState   = {};        // uid → [{type,outcome,value,homeGoals,awayGoals,goalLine}]
-
-function openMultiPredModal(matchId, userId) {
-  // PART 1 — role scoping: non-admins may only manage their own predictions.
-  if (window.Auth && !Auth.isAdmin()) {
-    const ownId = Auth.currentUserId();
-    if (!ownId) { toast('Your account is not linked to a player profile.', 'error'); return; }
-    if (userId && userId !== ownId) { toast('You can only manage your own predictions.', 'warn'); return; }
-    userId = ownId;
-  }
-  _mpMatchId = matchId;
-  _mpUserId  = userId || null;
-  const m = db.matches.find(m => m.id === matchId);
-  if (!m) return;
-
-  document.getElementById('multiPredTitle').textContent =
-    `PREDICTIONS — ${escHtml(m.homeTeam)} vs ${escHtml(m.awayTeam)}`;
-
-  _renderMultiPredBody(m);
-  openModal('multiPredModal');
-}
-
-function _renderMultiPredBody(m) {
-  const isLocked = m.status === 'finished' || (m.date && realNowMs() > matchTimeMs(m));
-  const usersToShow = _mpUserId ? [db.users.find(u => u.id === _mpUserId)] : db.users;
-  _mpState = {};
-
-  let html = `<div class="mpm-match-header">
-    <div style="text-align:center"><div style="font-size:28px">${m.homeEmoji||'🟢'}</div><div class="font-condensed fw-bold" style="font-size:13px">${escHtml(m.homeTeam)}</div></div>
-    <div class="font-display" style="font-size:20px;color:var(--text-muted)">VS</div>
-    <div style="text-align:center"><div style="font-size:28px">${m.awayEmoji||'🔵'}</div><div class="font-condensed fw-bold" style="font-size:13px">${escHtml(m.awayTeam)}</div></div>
-  </div>`;
-
-  if (isLocked) html += `<div class="mpm-locked">🔒 Match has started — predictions are locked and cannot be edited.</div>`;
-
-  for (const u of usersToShow) {
-    if (!u) continue;
-    const rawPred = (db.predictions[m.id] || {})[u.id];
-    const existing = Array.isArray(rawPred) ? JSON.parse(JSON.stringify(rawPred))
-      : (rawPred ? [{ type:'result', outcome:rawPred.outcome||null, homeGoals:rawPred.homeGoals??0, awayGoals:rawPred.awayGoals??0 }] : []);
-
-    // Ensure at least 1 slot shown; cap at MAX
-    const slots = existing.length ? existing : [{ type:'result' }];
-    _mpState[u.id] = slots;
-
-    const slotsHtml = slots.map((sl, i) => _renderSlotHtml(u.id, i, sl, m, isLocked)).join('');
-    const canAdd = !isLocked && slots.length < MAX_PREDS_PER_MATCH;
-
-    html += `<div class="mpm-user-block" id="mpuBlock_${u.id}">
-      <div class="mpm-user-title">
-        <span>👤 ${escHtml(u.name)}</span>
-        <span style="font-size:10px;color:var(--text-muted)">${slots.length}/${MAX_PREDS_PER_MATCH} predictions</span>
-      </div>
-      <div class="mpm-slots-list" id="mpSlots_${u.id}">${slotsHtml}</div>
-      ${canAdd ? `<button class="mpm-add-slot" onclick="mpAddSlot('${u.id}')">+ Add Prediction</button>` : ''}
-    </div>`;
-  }
-  document.getElementById('multiPredBody').innerHTML = html;
-}
-
-function _renderSlotHtml(uid, idx, sl, m, isLocked) {
-  const type = sl.type || 'result';
-  const gl = sl.goalLine || 2.5;
-  const typeTabs = ['result','exact','btts','goals'].map(t =>
-    `<button class="mpm-type-btn ${type===t?'active':''}" onclick="mpSwitchType('${uid}',${idx},'${t}')"
-      ${isLocked?'disabled':''}>
-      ${t==='result'?'Result':t==='exact'?'Score':t==='btts'?'BTTS':'O/U'}
-    </button>`
-  ).join('');
-
-  let inputsHtml = '';
-  if (type === 'result') {
-    const sel = sl.outcome || '';
-    inputsHtml = `<div class="mpm-outcome-btns">
-      ${[['home',`🏠 ${escHtml(m.homeTeam)}`],['draw','🤝 Draw'],['away',`✈️ ${escHtml(m.awayTeam)}`]].map(([v,lbl])=>
-        `<button class="mpm-ob ${sel===v?'sel-'+v:''}" onclick="mpSelect('${uid}',${idx},'outcome','${v}')" ${isLocked?'disabled':''}>${lbl}</button>`
-      ).join('')}
-    </div>`;
-  } else if (type === 'exact') {
-    inputsHtml = `<div class="mpm-score-row">
-      <input class="mpm-score-in" type="number" min="0" max="20" value="${sl.homeGoals??0}"
-        oninput="mpSetScore('${uid}',${idx},'homeGoals',this.value)" ${isLocked?'disabled':''}>
-      <span class="mpm-dash">–</span>
-      <input class="mpm-score-in" type="number" min="0" max="20" value="${sl.awayGoals??0}"
-        oninput="mpSetScore('${uid}',${idx},'awayGoals',this.value)" ${isLocked?'disabled':''}>
-    </div>`;
-  } else if (type === 'btts') {
-    const sel = sl.value || '';
-    inputsHtml = `<div class="mpm-outcome-btns">
-      <button class="mpm-ob ${sel==='yes'?'sel-yes':''}" onclick="mpSelect('${uid}',${idx},'value','yes')" ${isLocked?'disabled':''}>✅ Yes</button>
-      <button class="mpm-ob ${sel==='no'?'sel-no':''}" onclick="mpSelect('${uid}',${idx},'value','no')" ${isLocked?'disabled':''}>❌ No</button>
-    </div>`;
-  } else if (type === 'goals') {
-    const sel = sl.value || '';
-    inputsHtml = `<div class="mpm-outcome-btns">
-      <button class="mpm-ob ${sel==='over'?'sel-over':''}" onclick="mpSelect('${uid}',${idx},'value','over')" ${isLocked?'disabled':''}>📈 Over ${gl}</button>
-      <button class="mpm-ob ${sel==='under'?'sel-under':''}" onclick="mpSelect('${uid}',${idx},'value','under')" ${isLocked?'disabled':''}>📉 Under ${gl}</button>
-    </div>
-    <select class="form-control" style="width:auto;margin-top:6px;font-size:12px" onchange="mpSetGL('${uid}',${idx},this.value)" ${isLocked?'disabled':''}>
-      ${[0.5,1.5,2.5,3.5,4.5].map(g=>`<option value="${g}" ${g===gl?'selected':''}>${g} Goals</option>`).join('')}
-    </select>`;
-  }
-
-  return `<div class="mpm-slot" id="mpSlot_${uid}_${idx}">
-    <div class="mpm-slot-header">
-      <span class="mpm-slot-label">Prediction #${idx+1}</span>
-      <div style="display:flex;align-items:center;gap:6px">
-        <div class="mpm-slot-type-tabs">${typeTabs}</div>
-        ${!isLocked ? `<button class="mpm-del-slot" onclick="mpRemoveSlot('${uid}',${idx})" title="Delete this prediction">✕</button>` : ''}
-      </div>
-    </div>
-    <div class="mpm-slot-inputs">${inputsHtml}</div>
-  </div>`;
-}
-
-/* ── SLOT STATE MUTATIONS (re-render affected slot only) ── */
-function mpSwitchType(uid, idx, type) {
-  if (!_mpState[uid]) return;
-  const gl = _mpState[uid][idx]?.goalLine || 2.5;
-  _mpState[uid][idx] = { type, goalLine: gl };
-  _reRenderSlots(uid);
-}
-
-function mpSelect(uid, idx, key, val) {
-  if (!_mpState[uid]?.[idx]) return;
-  _mpState[uid][idx][key] = val;
-  _reRenderSlots(uid);
-}
-
-function mpSetScore(uid, idx, key, val) {
-  if (!_mpState[uid]?.[idx]) return;
-  _mpState[uid][idx][key] = parseInt(val) || 0;
-}
-
-function mpSetGL(uid, idx, val) {
-  if (!_mpState[uid]?.[idx]) return;
-  _mpState[uid][idx].goalLine = parseFloat(val);
-  _reRenderSlots(uid);
-}
-
-function mpAddSlot(uid) {
-  if (!_mpState[uid]) return;
-  if (_mpState[uid].length >= MAX_PREDS_PER_MATCH) { toast(`Max ${MAX_PREDS_PER_MATCH} predictions per user`, 'warn'); return; }
-  _mpState[uid].push({ type: 'result' });
-  _reRenderSlots(uid);
-}
-
-function mpRemoveSlot(uid, idx) {
-  if (!_mpState[uid]) return;
-  _mpState[uid].splice(idx, 1);
-  _reRenderSlots(uid);
-}
-
-function _reRenderSlots(uid) {
-  const m = db.matches.find(m => m.id === _mpMatchId);
-  if (!m) return;
-  const isLocked = m.status === 'finished' || (m.date && realNowMs() > matchTimeMs(m));
-  const slotsEl = document.getElementById('mpSlots_' + uid);
-  if (!slotsEl) return;
-  slotsEl.innerHTML = _mpState[uid].length
-    ? _mpState[uid].map((sl, i) => _renderSlotHtml(uid, i, sl, m, isLocked)).join('')
-    : `<div style="text-align:center;padding:14px;color:var(--text-muted);font-size:12px">No predictions — click "Add Prediction" below, or Save to clear this player's picks for this match.</div>`;
-  // Update counter
-  const block = document.getElementById('mpuBlock_' + uid);
-  if (block) {
-    const counter = block.querySelector('.mpm-user-title span:last-child');
-    if (counter) counter.textContent = `${_mpState[uid].length}/${MAX_PREDS_PER_MATCH} predictions`;
-    // Toggle add button
-    const addBtn = block.querySelector('.mpm-add-slot');
-    if (addBtn) addBtn.style.display = _mpState[uid].length < MAX_PREDS_PER_MATCH && !isLocked ? '' : 'none';
-  }
-}
-
-/* ── SAVE MULTI-PREDICTIONS ── */
-function saveMultiPredictions() {
-  const matchId = _mpMatchId;
-  if (!matchId) return;
-  const m = db.matches.find(m => m.id === matchId);
-  if (!m) return;
-  if (m.status === 'finished' || (m.date && realNowMs() > matchTimeMs(m))) {
-    toast('Match has started — predictions are locked', 'warn');
-    closeModal('multiPredModal');
-    return;
-  }
-  if (!db.predictions[matchId]) db.predictions[matchId] = {};
-  let saved = 0, cleared = 0;
-  for (const uid in _mpState) {
-    const slots = _mpState[uid].filter(sl => {
-      const t = sl.type || 'result';
-      if (t === 'result') return !!sl.outcome;
-      if (t === 'exact') return sl.homeGoals !== undefined && sl.awayGoals !== undefined;
-      if (t === 'btts' || t === 'goals') return !!sl.value;
-      return false;
-    });
-    if (!slots.length) {
-      // User deleted all their predictions for this match — clear them out
-      if (db.predictions[matchId][uid]) {
-        delete db.predictions[matchId][uid];
-        cleared++;
-      }
-      continue;
-    }
-    // Read exact score inputs directly from DOM (most current)
-    slots.forEach((sl, i) => {
-      if (sl.type === 'exact') {
-        const hEl = document.querySelector(`#mpSlot_${uid}_${i} .mpm-score-in:first-of-type`);
-        const aEl = document.querySelector(`#mpSlot_${uid}_${i} .mpm-score-in:last-of-type`);
-        if (hEl) sl.homeGoals = parseInt(hEl.value) || 0;
-        if (aEl) sl.awayGoals = parseInt(aEl.value) || 0;
-      }
-      sl.id = 'mp' + i + '_' + Date.now();
-      sl.savedAt = new Date().toISOString();
-    });
-    db.predictions[matchId][uid] = slots.slice(0, MAX_PREDS_PER_MATCH);
-    saved++;
-  }
-  save();
-  closeModal('multiPredModal');
-  const parts = [];
-  if (saved)   parts.push(`${saved} player(s) saved`);
-  if (cleared) parts.push(`${cleared} player(s) cleared`);
-  toast(parts.length ? parts.join(' · ') + ' ✓' : 'No changes made', 'success');
-  renderPage(getCurrentPage());
-}
-
-/* ── SMART LEADERBOARD ── */
-function getSmartScore(uid) {
-  // Part 7: prediction accuracy must count every slot independently.
-  // getMultiPredStats iterates each of the up-to-3 slots per match, so
-  // mp.acc = correct_slots / total_slots × 100.  Using it instead of
-  // getUserStats().outRate (match-level) means all 3 predictions and
-  // all 3 bets affect the score independently.
-  const mp = getMultiPredStats(uid);
-  const bs = getBettingStats(uid);
-  const predAcc     = mp.acc || 0;                                  // per-slot accuracy %
-  const roi         = bs.roi || 0;                                  // already multi-bet
-  const profitScore = Math.min(Math.max(bs.totalProfit, -50), 50);  // capped ±50
-  return parseFloat((predAcc + roi + profitScore).toFixed(2));
-}
-
-function renderSmartLeaderboard() {
-  const el = document.getElementById('smartLeaderboardSection');
-  if (!el) return;
-
-  const scores = db.users.map(u => {
-    const ps = getUserStats(u.id);
-    const bs = getBettingStats(u.id);
-    const mp = getMultiPredStats(u.id);   // per-slot; all 3 predictions count
-    const ss = getSmartScore(u.id);
-    return { u, ps, bs, mp, ss };
-  }).sort((a, b) => b.ss - a.ss);
-
-  const maxSS = scores[0]?.ss || 1;
-
-  el.innerHTML = `
-    <div class="smart-lb-card">
-      <div class="smart-lb-title">⚡ Combined Smart Leaderboard</div>
-      <div class="smart-lb-sub">Smart Score = Per-Slot Prediction Accuracy % + ROI % + Profit Score (max ±50) &nbsp;·&nbsp; all 3 predictions &amp; bets count independently</div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr>
-            <th>Rank</th><th>Player</th><th>Smart Score</th>
-            <th>Pred Acc %</th><th>ROI %</th><th>Profit</th><th>Pred Points</th>
-          </tr></thead>
-          <tbody>
-            ${scores.map(({ u, bs, mp, ss }, i) => `<tr>
-              <td><span class="rank-badge rank-${i<3?i+1:'other'}">${i+1}</span></td>
-              <td><strong>${escHtml(u.name)}</strong></td>
-              <td>
-                <div style="font-family:var(--font-display);font-size:18px;color:var(--accent)">${ss.toFixed(1)}</div>
-                <div class="smart-score-bar"><div class="smart-score-fill" style="width:${Math.max(0,ss/Math.max(maxSS,1)*100).toFixed(0)}%"></div></div>
-              </td>
-              <td class="${mp.acc>=50?'text-win':mp.acc>0?'text-loss':''}">${pct(mp.acc)}</td>
-              <td class="${bs.roi>=0?'text-win':'text-loss'}">${pct(bs.roi)}</td>
-              <td class="${bs.totalProfit>=0?'text-win':'text-loss'}">${bs.totalProfit>=0?'+':''}$${bs.totalProfit.toFixed(2)}</td>
-              <td style="color:var(--gold);font-family:var(--font-display);font-size:18px">${mp.points}</td>
-            </tr>`).join('')}
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="grid-3 mt-20">
-      <!-- Free Prediction Leaderboard (per-slot: Total/Correct/Accuracy/Points) -->
-      <div class="card">
-        <div class="card-title mb-12">🎯 Free Prediction Leaderboard</div>
-        ${(() => {
-          const mpScores = db.users.map(u => ({ u, mp: getMultiPredStats(u.id) }))
-            .sort((a,b) => b.mp.points - a.mp.points || b.mp.acc - a.mp.acc);
-          return mpScores.map(({u,mp},i)=>`
-            <div class="lb-row">
-              <div class="lb-rank"><span class="rank-badge rank-${i<3?i+1:'other'}">${i+1}</span></div>
-              <div class="lb-user">${escHtml(u.name)}</div>
-              <div style="font-family:var(--font-condensed);font-size:11px;color:var(--text-muted)" title="Correct / Total predictions">${mp.correctSlots}/${mp.totalSlots} · ${pct(mp.acc)}</div>
-              <div style="font-family:var(--font-display);font-size:16px;color:var(--gold);margin-left:8px">${mp.points}pts</div>
-            </div>`).join('') || '<div class="empty-state" style="padding:20px"><div class="es-msg">No predictions yet</div></div>';
-        })()}
-      </div>
-      <!-- Betting Profit Leaderboard -->
-      <div class="card">
-        <div class="card-title mb-12">💰 Betting Profit Leaderboard</div>
-        ${[...scores].sort((a,b)=>b.bs.totalProfit-a.bs.totalProfit).map(({u,bs},i)=>`
-          <div class="lb-row">
-            <div class="lb-rank"><span class="rank-badge rank-${i<3?i+1:'other'}">${i+1}</span></div>
-            <div class="lb-user">${escHtml(u.name)}</div>
-            <div style="font-size:11px;color:var(--text-muted)">${bs.total}b</div>
-            <div class="${bs.totalProfit>=0?'text-win':'text-loss'} lb-val" style="margin-left:6px">${bs.totalProfit>=0?'+':''}$${bs.totalProfit.toFixed(2)}</div>
-          </div>`).join('')}
-      </div>
-      <!-- ROI Leaderboard -->
-      <div class="card">
-        <div class="card-title mb-12">📈 ROI Leaderboard</div>
-        ${[...scores].filter(d=>d.bs.total>0).sort((a,b)=>b.bs.roi-a.bs.roi).map(({u,bs},i)=>`
-          <div class="lb-row">
-            <div class="lb-rank"><span class="rank-badge rank-${i<3?i+1:'other'}">${i+1}</span></div>
-            <div class="lb-user">${escHtml(u.name)}</div>
-            <div style="font-size:11px;color:var(--text-muted)">$${bs.totalStaked.toFixed(0)}</div>
-            <div class="${bs.roi>=0?'text-win':'text-loss'} lb-val" style="margin-left:6px">${pct(bs.roi)}</div>
-          </div>`).join('')||'<div class="empty-state" style="padding:20px"><div class="es-msg">No settled bets yet</div></div>'}
-      </div>
-    </div>`;
-}
-
-/* ── PREDICTION LEADERBOARD  (Part 6) ─────────────────────────────────────
-   Ranks all users by prediction performance.
-   Uses getMultiPredStats which iterates every prediction slot, so all 3
-   per-user per-match slots count as independent predictions automatically.
-   ──────────────────────────────────────────────────────────────────────── */
-function renderPredictionLeaderboard() {
-  const el = document.getElementById('predictionLeaderboardSection');
-  if (!el) return;
-
-  const rows = db.users
-    .map(u => ({ u, mp: getMultiPredStats(u.id) }))
-    .sort((a, b) => b.mp.points - a.mp.points || b.mp.acc - a.mp.acc);
-
-  const tbody = rows.map(({ u, mp }, i) => {
-    const isFirst  = i === 0 && mp.totalSlots > 0;
-    const rowCls   = isFirst ? 'lb-top-row' : i < 3 ? 'lb-podium-row' : '';
-    const accCls   = mp.acc >= 60 ? 'val-pos' : mp.acc > 0 && mp.acc < 40 ? 'val-neg' : '';
-    return `<tr class="${rowCls}">
-      <td><span class="rank-badge rank-${i < 3 ? i + 1 : 'other'}">${i + 1}</span></td>
-      <td><strong>${isFirst ? '👑 ' : ''}${escHtml(u.name)}</strong></td>
-      <td>${mp.totalSlots}</td>
-      <td class="text-win">${mp.correctSlots}</td>
-      <td class="text-loss">${mp.wrongSlots}</td>
-      <td class="${accCls}" style="font-family:var(--font-display)">${mp.acc.toFixed(1)}%</td>
-      <td style="font-family:var(--font-display);font-size:18px;color:var(--gold)">${mp.points}</td>
-    </tr>`;
-  }).join('');
-
-  el.innerHTML = `
-    <div class="section-title mt-24 mb-16">
-      <span class="icon">🎯</span> Prediction Leaderboard
-      <span style="font-size:11px;font-weight:400;color:var(--text-muted);margin-left:8px">all 3 slots count separately</span>
-    </div>
-    <div class="table-wrap"><table>
-      <thead><tr>
-        <th>Rank</th><th>Player</th><th>Total Preds</th>
-        <th>Correct</th><th>Incorrect</th><th>Accuracy %</th><th>Points</th>
-      </tr></thead>
-      <tbody>${tbody}</tbody>
-    </table></div>`;
-}
-
-/* ── ROI LEADERBOARD  (Part 6) ─────────────────────────────────────────────
-   Ranks all users by ROI %, then net profit as tiebreaker.
-   Uses getBettingStats which iterates the full per-user bet array, so all 3
-   bets per user per match count as independent bets automatically.
-   ──────────────────────────────────────────────────────────────────────── */
-function renderROILeaderboard() {
-  const el = document.getElementById('roiLeaderboardSection');
-  if (!el) return;
-
-  const rows = db.users
-    .map(u => ({ u, s: getBettingStats(u.id) }))
-    .sort((a, b) => b.s.roi - a.s.roi || b.s.totalProfit - a.s.totalProfit);
-
-  const tbody = rows.map(({ u, s }, i) => {
-    const isFirst  = i === 0 && s.total > 0;
-    const rowCls   = isFirst ? 'lb-top-row' : i < 3 ? 'lb-podium-row' : '';
-    const roiCls   = s.roi > 0 ? 'val-pos' : s.roi < 0 ? 'val-neg' : '';
-    const pnlCls   = s.totalProfit > 0 ? 'val-pos' : s.totalProfit < 0 ? 'val-neg' : '';
-    return `<tr class="${rowCls}">
-      <td><span class="rank-badge rank-${i < 3 ? i + 1 : 'other'}">${i + 1}</span></td>
-      <td><strong>${isFirst ? '👑 ' : ''}${escHtml(u.name)}</strong></td>
-      <td>${s.total}</td>
-      <td class="text-win">${s.won}</td>
-      <td class="text-loss">${s.lost}</td>
-      <td style="color:var(--accent3)">$${s.totalStaked.toFixed(2)}</td>
-      <td class="${pnlCls}">${s.totalProfit >= 0 ? '+' : ''}$${s.totalProfit.toFixed(2)}</td>
-      <td class="${roiCls}" style="font-family:var(--font-display)">${s.roi.toFixed(1)}%</td>
-      <td style="color:var(--gold)">${s.winRate.toFixed(1)}%</td>
-    </tr>`;
-  }).join('');
-
-  el.innerHTML = `
-    <div class="section-title mt-24 mb-16">
-      <span class="icon">📈</span> ROI Leaderboard
-      <span style="font-size:11px;font-weight:400;color:var(--text-muted);margin-left:8px">all 3 bets count separately</span>
-    </div>
-    <div class="table-wrap"><table>
-      <thead><tr>
-        <th>Rank</th><th>Player</th><th>Bets</th>
-        <th>Won</th><th>Lost</th><th>Staked</th>
-        <th>Net Profit</th><th>ROI %</th><th>Win Rate</th>
-      </tr></thead>
-      <tbody>${tbody}</tbody>
-    </table></div>`;
-}
-
-/* ── MULTI-PRED STATS FOR PROFILE (extends getUserStats) ──
-   Per-slot statistics across ALL prediction types (result, exact, btts, goals).
-   This is the "official" multi-prediction stat block requested in Part 2:
-     - Total Predictions
-     - Correct Predictions
-     - Incorrect Predictions
-     - Prediction Accuracy %
-     - Prediction Points
-   Scoring: result=1pt, exact=3pts, btts=1pt, goals=1pt (per correct slot). */
-function getMultiPredStats(uid) {
-  const finished = db.matches.filter(m => m.status === 'finished');
-  let totalSlots = 0, correctSlots = 0, wrongSlots = 0, points = 0;
-  const marketCounts = { result:0, exact:0, btts:0, goals:0 };
-
-  for (const m of finished) {
-    const rawPred = (db.predictions[m.id] || {})[uid];
-    const arr = Array.isArray(rawPred) ? rawPred : (rawPred ? [rawPred] : []);
-    for (const p of arr) {
-      totalSlots++;
-      const t = p.type || 'result';
-      marketCounts[t] = (marketCounts[t] || 0) + 1;
-      const { correct, points: slotPts } = mpScorePred(p, m);
-      if (correct) {
-        correctSlots++;
-        points += slotPts;
-      } else {
-        wrongSlots++;
-      }
-    }
-  }
-
-  const acc = totalSlots > 0 ? correctSlots / totalSlots * 100 : 0;
-  const favMkt = Object.entries(marketCounts).sort((a,b)=>b[1]-a[1])[0]?.[0] || null;
-  return { totalSlots, correctSlots, wrongSlots, acc, points, favMkt, marketCounts };
-}
-
-/* ── AGGREGATE MULTI-PRED STATS FOR ALL USERS (drives leaderboards) ── */
-function getAllMultiPredStats() {
-  return db.users.map(u => ({ user: u, stats: getMultiPredStats(u.id) }));
-}
-
-/* ── RENDER: PER-SLOT PREDICTION STATS CARD ──
-   Shows the 5 required metrics for one user. Used in user profile
-   and can be reused anywhere a compact stats summary is needed. */
-function renderPredictionStatsCard(uid) {
-  const s = getMultiPredStats(uid);
-  const favLabels = { result:'Match Result', exact:'Exact Score', btts:'BTTS', goals:'Over/Under' };
-  return `<div class="grid-4 mb-16">
-    <div class="card card-sm text-center">
-      <div class="card-title">Total Predictions</div>
-      <div class="stat-value stat-accent" style="font-size:28px">${s.totalSlots}</div>
-    </div>
-    <div class="card card-sm text-center">
-      <div class="card-title">Correct</div>
-      <div class="stat-value" style="font-size:28px;color:var(--win)">${s.correctSlots}</div>
-    </div>
-    <div class="card card-sm text-center">
-      <div class="card-title">Incorrect</div>
-      <div class="stat-value" style="font-size:28px;color:var(--loss)">${s.wrongSlots}</div>
-    </div>
-    <div class="card card-sm text-center">
-      <div class="card-title">Accuracy %</div>
-      <div class="stat-value" style="font-size:28px;color:var(--accent3)">${pct(s.acc)}</div>
-    </div>
-  </div>
-  <div class="flex gap-12 flex-wrap mb-12">
-    <div class="stat-chip chip-gold" style="font-size:13px;padding:6px 14px">⭐ ${s.points} Prediction Points</div>
-    ${s.favMkt ? `<div class="fav-market-chip">⭐ Favourite: ${favLabels[s.favMkt]||s.favMkt}</div>` : ''}
-  </div>`;
 }
 
 init();

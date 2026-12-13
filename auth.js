@@ -18,10 +18,6 @@
   // No default/bootstrap admin: the FIRST account registered in a fresh
   // browser becomes the admin (see signup). No hardcoded credentials.
 
-  // Predictions required before expert picks unlock. Mirrors the cap.
-  var REQUIRED_PREDICTIONS =
-    (typeof MAX_PREDS_PER_MATCH !== 'undefined') ? MAX_PREDS_PER_MATCH : 3;
-
   // ----------------------------------------------------------
   // SMALL HELPERS
   // ----------------------------------------------------------
@@ -156,7 +152,6 @@
   }
   // A match is "upcoming" while it has not started and is not finished.
   function isMatchUpcoming(matchId) {
-    if (typeof mpIsMatchLocked === 'function') return !mpIsMatchLocked(matchId);
     var m = (typeof db !== 'undefined' && db.matches)
       ? db.matches.filter(function (x) { return x.id === matchId; })[0] : null;
     if (!m) return false;
@@ -166,18 +161,7 @@
     return !(ko && nowMs > ko);
   }
 
-  function predictionCount(matchId, userId) {
-    if (!userId) return 0;
-    if (typeof mpGetPredictions === 'function') return mpGetPredictions(matchId, userId).length;
-    var raw = ((db.predictions || {})[matchId] || {})[userId];
-    return Array.isArray(raw) ? raw.length : (raw ? 1 : 0);
-  }
-  // A regular user has "fully submitted" once they reach the required count.
-  function hasFullySubmitted(matchId, userId) {
-    return predictionCount(matchId, userId) >= REQUIRED_PREDICTIONS;
-  }
-
-  // Only admins, or the owner themselves, may add/edit a player's predictions.
+  // Only admins, or the owner themselves, may edit a player.
   function canEditUser(userId) {
     if (isAdmin()) return true;
     return userId && userId === currentUserId();
@@ -275,7 +259,7 @@
     if (lp) lp.value = ''; if (sp) sp.value = '';
     hideAuth();
     applyRoleUI();
-    // Re-render so role gating + prediction privacy take effect immediately.
+    // Re-render so role gating take effect immediately.
     if (typeof showPage === 'function') showPage(currentPageName());
   }
 
@@ -395,14 +379,11 @@
   // PUBLIC API
   // ----------------------------------------------------------
   window.Auth = {
-    REQUIRED_PREDICTIONS: REQUIRED_PREDICTIONS,
     current: current,
     role: role,
     isAdmin: isAdmin,
     currentUserId: currentUserId,
     isMatchUpcoming: isMatchUpcoming,
-    predictionCount: predictionCount,
-    hasFullySubmitted: hasFullySubmitted,
     canEditUser: canEditUser,
     isFreshInstall: isFreshInstall,
     removeAccountsForUser: removeAccountsForUser,
