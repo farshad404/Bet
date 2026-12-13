@@ -288,10 +288,10 @@ function renderDashboard() {
   const best=byProfit[0], bestRoi=byRoi[0];
   document.getElementById('dashStats').innerHTML = `
     <div class="card card-sm"><div class="card-title">💰 Top Profit</div>
-      <div class="stat-value stat-accent" style="font-size:28px">${best?escHtml(best.user.name):'—'}</div>
+      <div class="stat-value stat-name stat-accent">${best?escHtml(best.user.name):'—'}</div>
       <div class="stat-label">${best?(best.stats.profit>=0?'+':'')+'$'+best.stats.profit.toFixed(2):'no settled bets'}</div></div>
     <div class="card card-sm"><div class="card-title">📈 Best ROI</div>
-      <div class="stat-value" style="font-size:28px;color:var(--accent3)">${bestRoi?escHtml(bestRoi.user.name):'—'}</div>
+      <div class="stat-value stat-name" style="color:var(--accent3)">${bestRoi?escHtml(bestRoi.user.name):'—'}</div>
       <div class="stat-label">${bestRoi?pct(bestRoi.stats.roi)+' settled ROI':'no settled bets'}</div></div>
     <div class="card card-sm"><div class="card-title">🏦 Total Profit</div>
       <div class="stat-value ${gs.totalProfit>=0?'stat-accent':''}" style="${gs.totalProfit<0?'color:var(--loss)':''}">${gs.totalProfit>=0?'+':''}$${gs.totalProfit.toFixed(2)}</div>

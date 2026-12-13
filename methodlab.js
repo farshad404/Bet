@@ -205,11 +205,11 @@ function buildChart(rows){
     chart=new Chart(el,{type:'line',data:{labels:Array.from({length:maxLen},function(_,i){return i+1;}),
       datasets:rows.filter(function(r){return r.stats.series.length;}).map(function(r){
         return {label:r.method.name,data:[(+r.method.bankroll||0)].concat(r.stats.series),
-          borderColor:r.method.color||'#ffd700',backgroundColor:'transparent',tension:.25,pointRadius:2};
+          borderColor:r.method.color||'#ffd400',backgroundColor:'transparent',tension:.25,pointRadius:2};
       })},options:{responsive:true,maintainAspectRatio:false,
-        plugins:{legend:{labels:{color:'#cfe3ff'}}},
-        scales:{x:{ticks:{color:'#8fb3e8'},title:{display:true,text:'Settled bets',color:'#8fb3e8'}},
-                y:{ticks:{color:'#8fb3e8'},title:{display:true,text:'Bankroll $',color:'#8fb3e8'}}}}});
+        plugins:{legend:{labels:{color:'#eaf2ff',font:{family:"'Barlow Condensed',sans-serif",size:14,weight:'600'}}}},
+        scales:{x:{grid:{color:'rgba(127,178,255,.18)'},ticks:{color:'#a9c6f5'},title:{display:true,text:'Settled bets',color:'#a9c6f5'}},
+                y:{grid:{color:'rgba(127,178,255,.18)'},ticks:{color:'#a9c6f5'},title:{display:true,text:'Bankroll $',color:'#a9c6f5'}}}}});
   }).catch(function(){});
 }
 window.MethodLab={render:renderMethodLab,openMethodModal:openMethodModal,saveMethod:saveMethod,

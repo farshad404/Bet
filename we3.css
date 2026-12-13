@@ -566,3 +566,93 @@ input,select,textarea{font-size:16px}
   .main{padding-left:12px;padding-right:12px;overflow-x:hidden}
   .grid-2,.grid-4{grid-template-columns:1fr!important}
 }
+
+/* ===== style consistency pass: numbers + text, all tabs (2026-12-13) =====
+   One numeric voice: pixel for headline numbers, condensed tabular
+   for table/inline numbers. One text voice: condensed uppercase
+   labels, condensed sentence text. No old-theme leftovers. */
+body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+*{font-variant-numeric:tabular-nums}
+/* headline numbers: same pixel size everywhere */
+.stat-value,.hero-stat-val,.wps-val,.ss-val,.so-val,.month-val,.wallet-kpi-val{
+  font-family:var(--font-display);font-size:clamp(15px,2.6vw,22px);line-height:1.45;
+  color:#ffd400;text-shadow:2px 2px 0 #000;letter-spacing:0}
+[data-theme="light"] .stat-value,[data-theme="light"] .hero-stat-val,
+[data-theme="light"] .wps-val,[data-theme="light"] .ss-val,[data-theme="light"] .so-val{
+  color:#0d3380;text-shadow:2px 2px 0 rgba(255,212,0,.8)}
+.stat-value.stat-name{font-family:var(--font-condensed);font-weight:700;
+  font-size:26px;text-transform:uppercase;letter-spacing:1px;text-shadow:none}
+.stat-accent{color:#37d67a!important}
+[data-theme="light"] .stat-accent{color:#1e9e52!important}
+/* inline/table numbers: condensed bold tabular, same size */
+td,.lb-stat,.lb-val,.user-stat-mini-val,.phb-qs-val,.td-stake,.td-bal-after,
+.bet-slip-value,.settle-profit-pos,.settle-profit-neg,.settle-profit-zero,
+.td-profit-pos,.td-profit-neg,.td-profit-zero,.hist-table .td-odds,.ml-bank,
+.ml-table td,.pred-dist-pct,.odds-pill-val,.bet-option-odds{
+  font-family:var(--font-condensed);font-weight:700;font-size:16px;letter-spacing:.3px}
+.td-profit-pos,.settle-profit-pos{color:#37d67a}
+.td-profit-neg,.settle-profit-neg{color:#ff8a8a}
+.hist-table .td-odds,.odds-pill-val,.bet-option-odds{color:#ffd400;font-size:17px}
+[data-theme="light"] .hist-table .td-odds,[data-theme="light"] .odds-pill-val,
+[data-theme="light"] .bet-option-odds{color:#0d3380}
+.lb-val,.rank-badge,.lb-rank,.rank-pos{font-family:var(--font-display);font-size:12px}
+input[type="number"],.stake-input,.score-input,.exact-score-input,.mpm-score-in{
+  font-family:var(--font-condensed);font-weight:700;font-size:19px;text-align:center}
+/* labels + text: one scale */
+.stat-label,.hero-stat-lbl,.card-title,.form-label,.auth-label,.data-title,
+.section-title,.leaderboard-title,.chart-section-hd,.bet-slip-title,.wps-title{
+  font-family:var(--font-condensed);font-weight:700;text-transform:uppercase;letter-spacing:1.5px}
+.stat-label,.hero-stat-lbl{font-size:13px;color:var(--text-secondary)}
+.section-title{font-size:20px;color:#ffd400}
+[data-theme="light"] .section-title{color:#0d3380}
+.section-title .icon,.data-icon,.es-icon{font-size:20px;line-height:1}
+.page-subtitle,.hero-sub{font-size:16px;font-weight:600}
+.data-desc,.es-msg,.confirm-msg,.ml-rule,.text-secondary{color:var(--text-secondary);font-size:16px}
+.team-name,.user-name,.lb-user,.phb-name,.bet-user-name,.se-match-teams{
+  font-family:var(--font-condensed);font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.match-meta,.user-rank,.lb-stat{color:var(--text-secondary);font-weight:600}
+/* chips/badges: same shape + size everywhere */
+.stat-chip,.season-badge,.match-status-badge,.match-settled-badge,.h-outcome,
+.risk-chip,.users-stat-chip,.wallet-demo-badge,.role-badge,.role-chip,.streak,
+.chip-green,.chip-red,.chip-yellow,.chip-blue,.chip-gold,.fav-market-chip,.se-tag{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 10px;min-height:26px;
+  font-family:var(--font-condensed);font-size:12px;font-weight:700;
+  text-transform:uppercase;letter-spacing:1px;border:2px solid currentColor;
+  border-radius:var(--radius-sm);background:rgba(4,22,61,.55)}
+[data-theme="light"] .stat-chip,[data-theme="light"] .season-badge{background:rgba(255,255,255,.7)}
+.chip-green,.stat-chip.chip-green{color:#37d67a}
+.chip-red{color:#ff8a8a}.chip-yellow,.chip-gold{color:#ffd400}.chip-blue{color:#4fc3f7}
+/* Method Lab joins the menu language */
+.ml-card{background:var(--we-panel-soft);border:2px solid var(--border);
+  box-shadow:var(--we-bevel),var(--shadow-sm);border-radius:var(--radius);padding:16px}
+.ml-card-head{font-family:var(--font-condensed);font-weight:700;font-size:19px;
+  text-transform:uppercase;letter-spacing:1px;color:#eaf2ff}
+[data-theme="light"] .ml-card-head{color:#04163d}
+.ml-dot{border-radius:0;border:1px solid rgba(255,255,255,.5)}
+.ml-bank{color:var(--text-primary)}
+.ml-filters{background:var(--we-panel-soft);border:2px solid var(--border);
+  box-shadow:var(--we-bevel);border-radius:var(--radius);padding:14px}
+.ml-table th{background:linear-gradient(180deg,#14409c,#08245e);color:#ffd400;
+  font-size:13px;padding:10px 12px}
+.ml-table td{padding:10px 12px;border-bottom:1px solid rgba(127,178,255,.25)}
+.ml-table tbody tr:nth-child(even){background:rgba(43,92,184,.16)}
+.ml-table tbody tr:hover{background:rgba(255,212,0,.14)}
+.ml-table th:first-child,.ml-table td:first-child{background:#08245e}
+[data-theme="light"] .ml-table th:first-child,[data-theme="light"] .ml-table td:first-child{background:#dbeaff}
+/* tables + bottom nav + misc old-theme leftovers */
+th{font-size:13px;padding:11px 14px}
+td{padding:10px 14px;color:var(--text-primary)}
+.bottom-nav button{font-family:var(--font-condensed);text-transform:uppercase}
+.bottom-nav button span{font-size:12px;font-weight:700;letter-spacing:1px}
+.btn-csv{background:linear-gradient(180deg,#37d67a,#1e9e52);color:#04163d;border-color:#a7f3c9}
+.user-avatar,.wallet-avatar,.profile-avatar-lg,.phb-avatar{font-size:14px}
+.profile-name{font-size:clamp(16px,3vw,22px)}
+.empty-state .es-title{font-size:13px}
+a{color:#ffd400}
+[data-theme="light"] a{color:#0d3380}
+@media(max-width:680px){
+  .stat-value,.hero-stat-val,.wps-val{font-size:15px}
+  td,.ml-table td{font-size:15px;padding:9px 10px}
+  th{font-size:12px;padding:9px 10px}
+  .section-title{font-size:18px}
+}
