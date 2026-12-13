@@ -14,7 +14,7 @@
 
   <!-- Application Styles: bundle.min.css built by tools/build-css.py from
        style.css + auth.css + seasons.css + we3.css (sources kept readable) -->
-  <link rel="stylesheet" href="bundle.min.css?v=eb03f92d"/>
+  <link rel="stylesheet" href="bundle.min.css?v=ba623f09"/>
 </head>
 <!-- PART 1 — start gated (auth-locked); init() unlocks for a valid session -->
 <body class="auth-locked">
@@ -28,7 +28,6 @@
     <button class="nav-tab active" onclick="showPage('dashboard')">Dashboard</button>
     <button class="nav-tab" onclick="showPage('matches')">Matches</button>
     <button class="nav-tab" onclick="showPage('predictions')">Predictions</button>
-    <button class="nav-tab" onclick="showPage('wallets')">Wallets</button>
     <button class="nav-tab" onclick="showPage('bethistory')">Bet History</button>
     <button class="nav-tab" onclick="showPage('profitleaderboard')">Profit Board</button>
     <button class="nav-tab" onclick="showPage('users')">Users</button>
@@ -59,7 +58,6 @@
   <!-- ===== DASHBOARD PAGE ===== -->
   <div class="page active" id="page-dashboard">
     <div class="hero">
-      <div class="hero-title">PREDICTIONS HQ</div>
       <div class="hero-sub">Track, analyze, and compete with your football prediction league</div>
       <div class="hero-stats" id="heroStats"></div>
     </div>
@@ -68,9 +66,9 @@
     <div class="flex flex-between mb-20 flex-wrap gap-12">
       <div class="flex gap-8 flex-wrap" id="seasonBadges"></div>
       <div class="flex gap-8">
-        <button class="btn btn-sm btn-secondary creator-only" onclick="openModal('addSeasonModal')">+ Season</button>
-        <button class="btn btn-sm btn-secondary creator-only" onclick="SeasonAccess.openSeasonManager()">⚙️ Manage</button>
-        <button class="btn btn-sm btn-primary creator-only" onclick="openModal('addMatchModal')">+ Match</button>
+        <button class="btn btn-primary creator-only quick-add-btn" onclick="openAddMatchModal()">▶ + Add Match</button>
+        <button class="btn btn-secondary creator-only quick-add-btn" onclick="openQuickAddSeason()">+ Add Season</button>
+        <button class="btn btn-sm btn-secondary creator-only" onclick="SeasonAccess.openSeasonManager()">⚙️ Seasons</button>
       </div>
     </div>
 
@@ -112,7 +110,7 @@
           <option value="">All Seasons</option>
         </select>
       </div>
-      <button class="btn btn-primary creator-only" onclick="openModal('addMatchModal')">+ Add Match</button>
+      <button class="btn btn-primary creator-only quick-add-btn" onclick="openAddMatchModal()">▶ + Add Match</button>
     </div>
     <div class="matches-grid" id="matchesGrid"></div>
   </div>
@@ -252,34 +250,6 @@
     <div class="month-grid" id="monthGrid"></div>
   </div>
 
-  <!-- ===== WALLETS PAGE ===== -->
-  <div class="page" id="page-wallets">
-    <div class="page-header">
-      <div class="page-title">WALLETS</div>
-      <div class="page-subtitle">Virtual demo balances — no real money involved</div>
-    </div>
-
-    <!-- Hero summary -->
-    <div class="wallet-hero">
-      <div class="wallet-demo-badge">🎮 Demo Mode — Virtual Currency Only</div>
-      <div class="wallet-hero-title" style="margin-top:12px">VIRTUAL BANKROLL</div>
-      <div class="wallet-hero-sub">Each player starts with $100 demo balance. Admin can edit any balance at any time.</div>
-      <div class="wallet-hero-kpis" id="walletHeroKpis"></div>
-    </div>
-
-    <!-- Admin controls -->
-    <div class="flex flex-between mb-20 flex-wrap gap-12 admin-only">
-      <div class="flex gap-8 flex-wrap">
-        <button class="btn btn-sm btn-primary" onclick="openModal('walletAdminModal')">⚙️ Edit Balance</button>
-        <button class="btn btn-sm btn-warning" onclick="confirmResetWallets()">↺ Reset All to $100</button>
-      </div>
-      <div class="wallet-admin-note">💡 Admin: click any wallet card or use "Edit Balance" to adjust a player's balance</div>
-    </div>
-
-    <!-- Wallet cards grid -->
-    <div class="wallet-grid" id="walletsGrid"></div>
-  </div>
-
   <!-- ===== PROFIT LEADERBOARD PAGE (PART 5) ===== -->
   <div class="page" id="page-profitleaderboard">
     <div class="page-header">
@@ -403,6 +373,7 @@
       <button class="modal-close" onclick="closeModal('addMatchModal')">✕</button>
     </div>
     <div class="modal-body">
+      <div class="quick-add-hint">Quick add: only the two team names are required — date and odds are pre-filled, season is optional.</div>
       <input type="hidden" id="editMatchId">
       <div class="form-row">
         <div class="form-group">
@@ -420,7 +391,7 @@
           <input type="datetime-local" class="form-control" id="matchDate">
         </div>
         <div class="form-group">
-          <label class="form-label">Season</label>
+          <label class="form-label">Season (optional)</label>
           <select class="form-control" id="matchSeason"></select>
         </div>
       </div>
@@ -428,7 +399,7 @@
       <div class="form-group admin-only" id="matchAllSeasonsWrap">
         <label class="se-check se-allseasons">
           <input type="checkbox" id="matchAllSeasons" onchange="SeasonAccess.onToggleAllSeasons()">
-          <span>Add this match to <strong>all seasons</strong> <span style="font-size:11px;color:var(--text-muted)">(Users, Ali, Farshad &amp; any future custom seasons)</span></span>
+          <span>Add this match to <strong>all seasons</strong> <span style="font-size:11px;color:var(--text-muted)">(every current and future season)</span></span>
         </label>
       </div>
       <div class="form-group">
@@ -544,7 +515,7 @@
     <div class="modal-body">
       <div class="form-group">
         <label class="form-label">Season Name</label>
-        <input type="text" class="form-control" id="newSeasonName" placeholder="e.g. 2024/25">
+        <input type="text" class="form-control" id="newSeasonName" placeholder="e.g. 2026/27" onkeydown="if(event.key==='Enter')addSeason()">
       </div>
     </div>
     <div class="modal-footer">
@@ -853,12 +824,12 @@
 </div>
 
 <!-- Application Script -->
-<script defer src="app.js?v=1fed6cd5"></script>
+<script defer src="app.js?v=d1caa59b"></script>
 <!-- PART 1 — Authentication / Roles / Privacy logic (loads after app.js) -->
 <script defer src="auth.js?v=f25e5087"></script>
 <!-- Real-world clock (Asia/Tehran) — loads before seasons.js -->
 <script defer src="clock.js?v=817cf823"></script>
 <!-- Season & prediction access control (loads after auth.js) -->
-<script defer src="seasons.js?v=c0acd820"></script>
+<script defer src="seasons.js?v=ac6cbd5b"></script>
 </body>
 </html>

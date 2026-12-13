@@ -21,8 +21,9 @@ function defaultData() {
   return {
     version: 2,
     theme: 'dark',
-    currentSeason: 'default',
-    seasons: [{ id:'default', name:'Season 1' }],
+    currentSeason: null,
+    seasons: [],
+    seasonsResetV1: true,
     users: DEFAULT_USERS.map((n,i)=>({ id:'u'+i, name:n, balance:100, initialBalance:100 })),
     matches: [],
     predictions: {}   // { matchId: { userId: { outcome:'home'|'draw'|'away', homeGoals:N, awayGoals:N } } }
@@ -67,8 +68,19 @@ function normalizeData(input) {
   });
   if (d.seasons !== undefined && !Array.isArray(d.seasons)) throw new Error('seasons must be a list');
   d.seasons = (d.seasons || []).filter(x => isPlainObject(x) && x.id && x.name);
-  if (!d.seasons.length) d.seasons = [{ id: 'default', name: 'Season 1' }];
-  if (!d.seasons.some(x => x.id === d.currentSeason)) d.currentSeason = d.seasons[0].id;
+  // One-time migration (2026-12-13): clear all existing/default seasons.
+  // Matches are kept and become unassigned/general; expert Ali/Farshad picks
+  // live per-match in seasonPredictions and are untouched. Seasons created
+  // after this migration are kept (flag persists in the saved data).
+  if (!d.seasonsResetV1) {
+    d.seasons = [];
+    d.currentSeason = null;
+    d.seasonMatches = {};
+    d.matches.forEach(m => { m.seasonId = null; m.seasonIds = []; m.global = false; });
+    d.seasonsResetV1 = true;
+  }
+  if (!d.seasons.some(x => x.id === d.currentSeason))
+    d.currentSeason = d.seasons.length ? d.seasons[0].id : null;
   ['predictions', 'bets', 'seasonPredictions', 'seasonBets', 'predSubmissions'].forEach(k => {
     if (d[k] !== undefined && !isPlainObject(d[k])) throw new Error(k + ' must be an object');
     if (!d[k]) d[k] = {};
@@ -245,7 +257,7 @@ function showPage(name) {
   document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
   document.getElementById('page-'+name).classList.add('active');
   const tabs = document.querySelectorAll('.nav-tab');
-  const names = ['dashboard','matches','predictions','wallets','bethistory','profitleaderboard','users','rankings','analytics','data'];
+  const names = ['dashboard','matches','predictions','bethistory','profitleaderboard','users','rankings','analytics','data'];
   const idx = names.indexOf(name);
   if (tabs[idx]) tabs[idx].classList.add('active');
 
@@ -266,7 +278,6 @@ function renderPage(name) {
   if (name==='dashboard') renderDashboard();
   else if (name==='matches') renderMatches();
   else if (name==='predictions') renderPredictionTable();
-  else if (name==='wallets') renderWalletsPage();
   else if (name==='bethistory') renderBetHistory();
   else if (name==='profitleaderboard') renderProfitLeaderboard();
   else if (name==='users') renderUsers();
@@ -328,13 +339,13 @@ function populateSeasonSelects() {
     if (!el) continue;
     const hasAll = el.querySelector('option[value=""]');
     const val = el.value;
-    el.innerHTML = (hasAll ? '<option value="">All Seasons</option>' : '') +
-      db.seasons.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
-    el.value = val || '';
+    el.innerHTML = (hasAll ? '<option value="">All Seasons</option>' : '<option value="">No season</option>') +
+      db.seasons.map(s=>`<option value="${escHtml(s.id)}">${escHtml(s.name)}</option>`).join('');
+    el.value = [...el.options].some(o=>o.value===val) ? val : '';
   }
-  // match season default to current
+  // match season defaults to the current season when one exists
   const ms = document.getElementById('matchSeason');
-  if (ms && !ms.value) ms.value = db.currentSeason;
+  if (ms && !ms.value && db.currentSeason) ms.value = db.currentSeason;
 }
 
 function pct(v) { return v.toFixed(1)+'%'; }
@@ -404,8 +415,13 @@ function renderDashboard() {
 }
 
 function renderSeasonBadges() {
-  document.getElementById('seasonBadges').innerHTML = db.seasons.map(s=>
-    `<div class="season-badge ${s.id===db.currentSeason?'active-season':''}" onclick="setCurrentSeason('${s.id}')">${s.name}</div>`
+  const el = document.getElementById('seasonBadges');
+  if (!db.seasons.length) {
+    el.innerHTML = '<span class="season-empty-note">No seasons yet — matches are general. Add one when you need it.</span>';
+    return;
+  }
+  el.innerHTML = db.seasons.map(s=>
+    `<div class="season-badge ${s.id===db.currentSeason?'active-season':''}" onclick="setCurrentSeason('${s.id}')">${escHtml(s.name)}</div>`
   ).join('');
 }
 
@@ -536,7 +552,7 @@ function saveMatch() {
   const category = document.getElementById('matchCategory').value.trim();
   const homeEmoji = document.getElementById('homeEmoji').value.trim();
   const awayEmoji = document.getElementById('awayEmoji').value.trim();
-  const seasonId = document.getElementById('matchSeason').value || db.currentSeason;
+  const seasonId = document.getElementById('matchSeason').value || null;
 
   if (!homeTeam || !awayTeam) { toast('Please enter both team names','warn'); return; }
 
@@ -593,7 +609,7 @@ function editMatch(id) {
   document.getElementById('matchCategory').value = m.category||'';
   document.getElementById('homeEmoji').value = m.homeEmoji||'';
   document.getElementById('awayEmoji').value = m.awayEmoji||'';
-  document.getElementById('matchSeason').value = m.seasonId||db.currentSeason;
+  document.getElementById('matchSeason').value = m.seasonId || '';
   // populate odds (Part 2)
   const o = m.odds || {};
   document.getElementById('oddsHome').value     = o.home     || '';
@@ -953,7 +969,7 @@ function renderUsers() {
         <span class="users-stat-chip">👥 Total: <strong>${total}</strong></span>
         <span class="users-stat-chip">✅ Active: <strong>${active}</strong></span>
       </div>
-      ${isAdmin ? `<button class="btn btn-primary" style="padding:6px 16px;font-size:13px" onclick="openAddUserModal()">+ Add User</button>` : ''}
+      ${isAdmin ? `<span class="flex gap-8 flex-wrap"><button class="btn btn-secondary" onclick="openWalletEditForUser(db.users[0] && db.users[0].id)">⚙️ Edit Balance</button><button class="btn btn-warning" onclick="confirmResetWallets()">↺ Reset Wallets</button><button class="btn btn-primary" onclick="openAddUserModal()">+ Add User</button></span>` : ''}
     </div>`;
 
   const allStats = getAllUserStats();
@@ -1221,7 +1237,7 @@ function renderAnalytics() {
 
   const isDark = document.documentElement.dataset.theme !== 'light';
   const gridColor = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
-  const tickColor = isDark ? '#8890aa' : '#4a5568';
+  const tickColor = isDark ? '#a9c6f5' : '#1d4390';
   const baseOpts = (title,color)=>({
     responsive:true, maintainAspectRatio:false,
     plugins:{ legend:{display:false}, tooltip:{callbacks:{label:ctx=>`${ctx.parsed.y}${title.includes('%')?'%':' pts'}`}} },
@@ -1232,15 +1248,15 @@ function renderAnalytics() {
   });
 
   chartInstances['chartOutcome'] = new Chart(document.getElementById('chartOutcome'),{
-    type:'bar', data:{ labels, datasets:[{ data:outRates, backgroundColor:'rgba(0,230,118,0.6)', borderColor:'#00e676', borderWidth:2, borderRadius:4 }] },
+    type:'bar', data:{ labels, datasets:[{ data:outRates, backgroundColor:'rgba(255,212,0,0.55)', borderColor:'#ffd400', borderWidth:2, borderRadius:4 }] },
     options:baseOpts('Outcome Win Rate (%)')
   });
   chartInstances['chartExact'] = new Chart(document.getElementById('chartExact'),{
-    type:'bar', data:{ labels, datasets:[{ data:exactRates, backgroundColor:'rgba(255,107,53,0.6)', borderColor:'#ff6b35', borderWidth:2, borderRadius:4 }] },
+    type:'bar', data:{ labels, datasets:[{ data:exactRates, backgroundColor:'rgba(255,82,82,0.55)', borderColor:'#ff5252', borderWidth:2, borderRadius:4 }] },
     options:baseOpts('Exact Score Rate (%)')
   });
   chartInstances['chartPoints'] = new Chart(document.getElementById('chartPoints'),{
-    type:'bar', data:{ labels, datasets:[{ data:points, backgroundColor:'rgba(255,215,0,0.5)', borderColor:'#ffd700', borderWidth:2, borderRadius:4 }] },
+    type:'bar', data:{ labels, datasets:[{ data:points, backgroundColor:'rgba(79,195,247,0.5)', borderColor:'#4fc3f7', borderWidth:2, borderRadius:4 }] },
     options:baseOpts('Points')
   });
 
@@ -1283,6 +1299,11 @@ function calcStorage() {
 function renderSeasonManagement() {
   const el = document.getElementById('seasonManagement');
   if (!el) return;
+  if (!db.seasons.length) {
+    el.innerHTML = `<div class="empty-state"><div class="es-icon">🗓️</div><div class="es-title">No seasons</div><div class="es-msg">Matches are general until you add a season.</div></div>
+    <div class="mt-16"><button class="btn btn-primary" onclick="openQuickAddSeason()">+ Add Season</button></div>`;
+    return;
+  }
   el.innerHTML = `<div class="table-wrap"><table>
     <thead><tr><th>Season Name</th><th>Matches</th><th>Active</th><th>Actions</th></tr></thead>
     <tbody>
@@ -1295,7 +1316,7 @@ function renderSeasonManagement() {
           <td>
             <div class="flex gap-8">
               <button class="btn btn-sm btn-secondary" onclick="setCurrentSeason('${s.id}');renderDataPage()">Set Current</button>
-              ${db.seasons.length>1?`<button class="btn btn-sm btn-danger" onclick="deleteSeason('${s.id}')">Delete</button>`:''}
+              <button class="btn btn-sm btn-danger" onclick="deleteSeason('${s.id}')">Delete</button>
             </div>
           </td>
         </tr>`;
@@ -1303,13 +1324,14 @@ function renderSeasonManagement() {
     </tbody>
   </table></div>
   <div class="mt-16">
-    <button class="btn btn-primary" onclick="openModal('addSeasonModal')">+ Add Season</button>
+    <button class="btn btn-primary" onclick="openQuickAddSeason()">+ Add Season</button>
   </div>`;
 }
 
 function addSeason() {
   const name = document.getElementById('newSeasonName').value.trim();
   if (!name) { toast('Enter a season name','warn'); return; }
+  if (db.seasons.some(s=>s.name.toLowerCase()===name.toLowerCase())) { toast('A season with that name already exists','warn'); return; }
   const id = 's'+Date.now();
   db.seasons.push({ id, name });
   db.currentSeason = id;
@@ -1323,11 +1345,15 @@ function addSeason() {
 }
 
 function deleteSeason(id) {
-  if (db.seasons.length <= 1) { toast('Cannot delete the last season','error'); return; }
   const s = db.seasons.find(s=>s.id===id);
-  confirm2('🗑️','Delete Season',`Delete "${s?.name}"? Matches in this season will remain but will be unassigned.`,()=>{
+  if (!s) return;
+  confirm2('🗑️','Delete Season',`Delete "${s.name}"? Matches in this season will remain but will be unassigned.`,()=>{
     db.seasons = db.seasons.filter(s=>s.id!==id);
-    if (db.currentSeason===id) db.currentSeason=db.seasons[0].id;
+    db.matches.forEach(m=>{
+      if (m.seasonId===id) m.seasonId = null;
+      if (Array.isArray(m.seasonIds)) m.seasonIds = m.seasonIds.filter(x=>x!==id);
+    });
+    if (db.currentSeason===id) db.currentSeason = db.seasons.length ? db.seasons[0].id : null;
     save();
     toast('Season deleted','warn');
     renderDataPage();
@@ -1413,25 +1439,40 @@ function confirmReset() {
 // ==========================================
 // SEASON & MATCH MODAL HELPERS
 // ==========================================
+// Quick-add: only the two team names are required. Date defaults to today
+// (Tehran, next round hour), odds come pre-filled with sensible defaults,
+// season is optional (general match when none is chosen).
 function openAddMatchModal() {
   populateSeasonSelects();
   document.getElementById('matchModalTitle').textContent = 'ADD MATCH';
   document.getElementById('editMatchId').value = '';
   document.getElementById('homeTeam').value = '';
   document.getElementById('awayTeam').value = '';
-  document.getElementById('matchDate').value = '';
+  const now = new Date(realNowMs() + 60*60*1000);
+  document.getElementById('matchDate').value =
+    (window.Clock && Clock.toTehranInputValue) ? Clock.toTehranInputValue(now.toISOString()) : '';
   document.getElementById('matchStatus').value = 'upcoming';
   document.getElementById('matchCategory').value = '';
   document.getElementById('homeEmoji').value = '';
   document.getElementById('awayEmoji').value = '';
-  document.getElementById('matchSeason').value = db.currentSeason;
-  // clear odds (Part 2)
-  ['oddsHome','oddsDraw','oddsAway','oddsOver','oddsUnder','oddsBttsYes','oddsBttsNo'].forEach(id=>{
-    document.getElementById(id).value='';
-  });
+  document.getElementById('matchSeason').value = db.currentSeason || '';
+  const allBox = document.getElementById('matchAllSeasons');
+  if (allBox) allBox.checked = false;
+  const defaults = { oddsHome:'2.00', oddsDraw:'3.20', oddsAway:'2.80',
+                     oddsOver:'1.90', oddsUnder:'1.90', oddsBttsYes:'1.90', oddsBttsNo:'1.90' };
+  for (const id in defaults) document.getElementById(id).value = defaults[id];
   document.getElementById('oddsGoalLine').value='2.5';
   toggleScoreFields();
   openModal('addMatchModal');
+  setTimeout(()=>document.getElementById('homeTeam').focus(), 50);
+}
+// Quick-add season: one field, sensible default name, Enter submits.
+function openQuickAddSeason() {
+  const input = document.getElementById('newSeasonName');
+  input.value = '';
+  input.placeholder = 'e.g. Season ' + (db.seasons.length + 1) + ' or 2026/27';
+  openModal('addSeasonModal');
+  setTimeout(()=>input.focus(), 50);
 }
 
 // Override the nav Add Match button to clear form
@@ -1482,79 +1523,8 @@ function init() {
 }
 
 // ==========================================
-// WALLETS PAGE
+// WALLET (no tab — balances live on Users/profile; betting uses them directly)
 // ==========================================
-function renderWalletsPage() {
-  const total = db.users.reduce((s,u) => s + (u.balance??100), 0);
-  const totalInit = db.users.reduce((s,u) => s + (u.initialBalance??100), 0);
-  const highest = [...db.users].sort((a,b)=>(b.balance??100)-(a.balance??100))[0];
-  const lowest  = [...db.users].sort((a,b)=>(a.balance??100)-(b.balance??100))[0];
-
-  // Hero KPIs
-  document.getElementById('walletHeroKpis').innerHTML = [
-    { val: '$'+total.toFixed(2),       lbl: 'Total Bankroll'    },
-    { val: '$'+(total/db.users.length).toFixed(2), lbl: 'Average Balance' },
-    { val: '$'+(highest?.balance??100).toFixed(2), lbl: '🏆 Highest — '+escHtml(highest?.name||'') },
-    { val: '$'+(lowest?.balance??100).toFixed(2),  lbl: '📉 Lowest — '+escHtml(lowest?.name||'')  },
-  ].map(k=>`<div class="wallet-kpi"><div class="wallet-kpi-val">${k.val}</div><div class="wallet-kpi-lbl">${k.lbl}</div></div>`).join('');
-
-  // Wallet cards
-  document.getElementById('walletsGrid').innerHTML = db.users.map(u => {
-    const bal     = u.balance??100;
-    const initBal = u.initialBalance??100;
-    const avail   = bal;   // available = current (no pending bets yet)
-    const pct     = Math.min(bal / Math.max(initBal, 0.01) * 100, 200); // cap bar at 200%
-    const barColor = bal >= initBal ? 'var(--accent)' : 'var(--loss)';
-    const changeAmt = bal - initBal;
-    const changeStr = (changeAmt >= 0 ? '+' : '') + '$' + changeAmt.toFixed(2);
-    const changeColor = changeAmt >= 0 ? 'var(--win)' : 'var(--loss)';
-    const bs = getBettingStats(u.id);
-    const roiColor = bs.roi >= 0 ? 'var(--win)' : 'var(--loss)';
-
-    return `<div class="wallet-card" onclick="openWalletEditForUser('${u.id}')">
-      <div class="wallet-card-header">
-        <div class="wallet-avatar">${initials(u.name)}</div>
-        <div>
-          <div class="wallet-user-name">${escHtml(u.name)}</div>
-          <div class="wallet-user-sub" style="color:${changeColor}">${changeStr} from start</div>
-        </div>
-      </div>
-      <div class="wallet-balances">
-        <div class="wallet-bal-row">
-          <span class="wallet-bal-label">💰 Current Balance</span>
-          <span class="wallet-bal-value wbal-current">$${bal.toFixed(2)}</span>
-        </div>
-        <div class="wallet-bal-row">
-          <span class="wallet-bal-label">📌 Initial Balance</span>
-          <span class="wallet-bal-value wbal-initial">$${initBal.toFixed(2)}</span>
-        </div>
-        <div class="wallet-bal-row">
-          <span class="wallet-bal-label">✅ Available Balance</span>
-          <span class="wallet-bal-value wbal-available">$${avail.toFixed(2)}</span>
-        </div>
-      </div>
-      <div class="wallet-progress-wrap">
-        <div class="wallet-progress-fill" style="width:${Math.min(pct,100)}%;background:${barColor}"></div>
-      </div>
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:10px 0 4px;border-top:1px solid var(--border);margin-top:8px;font-size:11px;text-align:center">
-        <div><div style="font-weight:700;color:${changeColor}">${changeAmt>=0?'+':''}$${changeAmt.toFixed(2)}</div><div style="color:var(--text-muted)">P&amp;L</div></div>
-        <div><div style="font-weight:700;color:var(--accent3)">$${bs.totalStaked.toFixed(2)}</div><div style="color:var(--text-muted)">Staked</div></div>
-        <div><div style="font-weight:700;color:var(--accent)">$${bs.totalReturns.toFixed(2)}</div><div style="color:var(--text-muted)">Return</div></div>
-        <div><div style="font-weight:700;color:${roiColor}">${bs.roi.toFixed(1)}%</div><div style="color:var(--text-muted)">ROI</div></div>
-      </div>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:4px 0 8px;font-size:11px;text-align:center">
-        <div><div style="font-weight:700;color:var(--win)">${bs.won}W</div><div style="color:var(--text-muted)">Won</div></div>
-        <div><div style="font-weight:700;color:var(--loss)">${bs.lost}L</div><div style="color:var(--text-muted)">Lost</div></div>
-        <div><div style="font-weight:700;color:var(--gold)">${bs.winRate.toFixed(1)}%</div><div style="color:var(--text-muted)">Win Rate</div></div>
-      </div>
-      <div class="wallet-card-footer">
-        <span class="wallet-demo-badge">🎮 Demo</span>
-        <button class="btn btn-sm btn-secondary" onclick="event.stopPropagation();openWalletEditForUser('${u.id}')">✏️ Edit</button>
-      </div>
-    </div>`;
-  }).join('');
-}
-
 // Open the wallet admin modal pre-filled for a specific user
 function openWalletEditForUser(userId) {
   // PART 1 — wallet editing is an admin-only action.
@@ -1621,7 +1591,7 @@ function walletSetBalance() {
   save();
   toast(`${u.name}'s balance set to $${newBal.toFixed(2)} ✓`, 'success');
   closeModal('walletAdminModal');
-  if (getCurrentPage()==='wallets') renderWalletsPage();
+  if (getCurrentPage()==='users') renderUsers();
 }
 
 // Admin: add or subtract from balance
@@ -1638,7 +1608,7 @@ function walletAdjust() {
   const sign = adj >= 0 ? '+' : '';
   toast(`${u.name}: ${sign}$${adj.toFixed(2)} → $${newBal.toFixed(2)} ✓`, 'success');
   closeModal('walletAdminModal');
-  if (getCurrentPage()==='wallets') renderWalletsPage();
+  if (getCurrentPage()==='users') renderUsers();
 }
 
 // Admin: reset everyone to $100
@@ -1649,7 +1619,7 @@ function confirmResetWallets() {
       db.users.forEach(u => { u.balance = 100; u.initialBalance = 100; });
       save();
       toast('All wallets reset to $100 ✓', 'success');
-      renderWalletsPage();
+      if (getCurrentPage()==='users') renderUsers();
     }
   );
 }

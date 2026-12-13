@@ -6,11 +6,16 @@
    does not rewrite any existing app.js functionality. Where it
    needs to change behaviour it WRAPS the existing global function.
 
-   It introduces a fixed three-season prediction axis:
+   Prediction tracks (per match, NOT season entities):
 
        Users   → regular players' own predictions
-       Ali     → expert season (admin-managed)
-       Farshad → expert season (admin-managed)
+       Ali     → expert picks (admin-managed)
+       Farshad → expert picks (admin-managed)
+
+   Season entities (db.seasons) start EMPTY (2026-12-13): no default
+   Users/Ali/Farshad seasons are seeded. Admin creates seasons when
+   needed; matches without a season are general. Expert picks keep
+   working per match regardless of seasons.
 
    Each season keeps its predictions in the spec'd shape:
 
@@ -263,31 +268,30 @@
   //   season manager and match-assignment UI. Existing match-
   //   collection seasons are left untouched (backward compatible).
   // ==========================================================
-  var DEFAULT_SEASONS = [
-    { id: 'season-users',   name: 'Users',   predKey: 'Users',   isDefault: true },
-    { id: 'season-ali',     name: 'Ali',     predKey: 'Ali',     isDefault: true, expert: true },
-    { id: 'season-farshad', name: 'Farshad', predKey: 'Farshad', isDefault: true, expert: true }
-  ];
+  var DEFAULT_SEASONS = [];
 
+  // No default seasons are seeded. Legacy default season records
+  // (Users/Ali/Farshad) from older data are removed and their matches
+  // become unassigned; custom seasons are left to the app migration.
   function ensureDefaultSeasons() {
     if (typeof db === 'undefined') return;
     if (!db.seasons) db.seasons = [];
-    var changed = false;
-    DEFAULT_SEASONS.forEach(function (def) {
-      var existing = db.seasons.filter(function (s) {
-        return s.id === def.id || (s.name || '').toLowerCase() === def.name.toLowerCase();
-      })[0];
-      if (!existing) {
-        db.seasons.push({ id: def.id, name: def.name, predKey: def.predKey, isDefault: true, expert: !!def.expert });
-        changed = true;
-      } else {
-        // Promote a matching legacy season to a protected default.
-        if (!existing.isDefault) { existing.isDefault = true; changed = true; }
-        if (def.expert && !existing.expert) { existing.expert = true; changed = true; }
-        if (!existing.predKey) { existing.predKey = def.predKey; changed = true; }
-      }
+    var legacyIds = ['season-users', 'season-ali', 'season-farshad'];
+    var before = db.seasons.length;
+    db.seasons = db.seasons.filter(function (x) {
+      return legacyIds.indexOf(x.id) === -1 && !x.isDefault;
     });
-    if (changed && typeof save === 'function') save();
+    if (db.seasons.length !== before) {
+      (db.matches || []).forEach(function (m) {
+        if (legacyIds.indexOf(m.seasonId) !== -1) m.seasonId = null;
+        if (Array.isArray(m.seasonIds))
+          m.seasonIds = m.seasonIds.filter(function (id) { return legacyIds.indexOf(id) === -1; });
+      });
+      if (legacyIds.indexOf(db.currentSeason) !== -1)
+        db.currentSeason = db.seasons.length ? db.seasons[0].id : null;
+      rebuildSeasonMatches();
+      if (typeof save === 'function') save();
+    }
   }
 
   function getSeason(seasonId) {
@@ -313,11 +317,8 @@
   // Admins manage every season.
   function canManageSeason(seasonId) { return isAdmin(); }
   function canEditSeason(seasonId) { return canManageSeason(seasonId); }
-  // Default seasons are protected — they cannot be deleted accidentally.
-  function canDeleteSeason(seasonId) {
-    if (isDefaultSeason(seasonId)) return false;
-    return canManageSeason(seasonId);
-  }
+  // Any season can be deleted by an admin (matches become unassigned).
+  function canDeleteSeason(seasonId) { return canManageSeason(seasonId); }
   // Who may add matches to a given season?
   function canAddMatchToSeason(seasonId) { return isAdmin(); }
   // Manage predictions inside a season (beyond the Users/expert tracks).
@@ -379,10 +380,15 @@
     var m = getMatch(matchId);
     if (!m) { console.error('[GlobalMatch] insertion failed — match not found:', matchId); return false; }
 
-    // Validate season existence; auto-create the protected defaults if missing.
     ensureDefaultSeasons();
     var seasonIds = allSeasonIds().filter(function (sid) { return !!getSeason(sid); });
-    if (!seasonIds.length) { console.error('[GlobalMatch] insertion failed — no seasons exist'); return false; }
+    if (!seasonIds.length) {
+      // No seasons exist yet: the match stays general and joins future
+      // seasons automatically via its global flag.
+      m.global = true; m.seasonIds = [];
+      rebuildSeasonMatches();
+      return true;
+    }
 
     m.global = true;
     // Atomic, de-duplicated membership: the match belongs to every season exactly once.
@@ -527,7 +533,7 @@
     var matches = (db.matches || []).slice().sort(function (a, b) { return new Date(b.date) - new Date(a.date); });
     // Honour the predictions-page season filter if it's set to a match-collection season.
     var sf = (document.getElementById('predSeasonFilter') || {}).value;
-    if (sf) matches = matches.filter(function (m) { return m.seasonId === sf; });
+    if (sf) matches = matches.filter(function (m) { return getMatchSeasons(m).indexOf(sf) !== -1; });
 
     if (!matches.length) { wrap.innerHTML = ''; return; }
 
@@ -737,9 +743,14 @@
           '<td><div class="flex gap-8">' + (actions || '<span class="se-empty">—</span>') + '</div></td>' +
         '</tr>';
     }).join('');
+    if (!(db.seasons || []).length) {
+      body.innerHTML = '<div class="empty-state"><div class="es-title">No seasons</div>' +
+        '<div class="es-msg">Add your first season with the button below.</div></div>';
+      return;
+    }
     body.innerHTML =
       '<div class="se-ed-hint">' +
-        'Admin - manage every season. Default seasons (Users, Ali, Farshad) are protected.' +
+        'Admin - manage every season. No seasons yet? Matches stay general until you add one.' +
       '</div>' +
       '<div class="table-wrap"><table>' +
         '<thead><tr><th>Season</th><th>Matches</th><th>Actions</th></tr></thead>' +
@@ -776,8 +787,7 @@
   function removeSeason(seasonId) {
     if (!canDeleteSeason(seasonId)) {
       if (typeof toast === 'function') {
-        toast(isDefaultSeason(seasonId) ? 'Default seasons are protected and cannot be deleted.'
-                                        : 'Only an admin can delete seasons.', 'warn');
+        toast('Only an admin can delete seasons.', 'warn');
       }
       return;
     }
@@ -823,7 +833,7 @@
     var allBox = document.getElementById('matchAllSeasons');
     if (allBox) allBox.checked = !!(m && m.global);
     var seasons = assignableSeasons();
-    if (!seasons.length) { box.innerHTML = '<span class="se-empty">No assignable seasons.</span>'; return; }
+    if (!seasons.length) { box.innerHTML = '<span class="se-empty">No seasons yet — match stays general.</span>'; return; }
     box.innerHTML = seasons.map(function (s) {
       var checked = current.indexOf(s.id) !== -1 ? 'checked' : '';
       return '<label class="se-check"><input type="checkbox" value="' + s.id + '" ' + checked + '> ' + esc(s.name) +
@@ -1014,8 +1024,7 @@
       window.deleteSeason = function (id) {
         if (!canDeleteSeason(id)) {
           if (typeof toast === 'function') {
-            toast(isDefaultSeason(id) ? 'Default seasons (Users, Ali, Farshad) are protected and cannot be deleted.'
-                                      : 'Only an admin can delete seasons.', 'warn');
+            toast('Only an admin can delete seasons.', 'warn');
           }
           return;
         }
@@ -1083,6 +1092,7 @@
           } else if (picked) {
             var ids = picked.slice();
             if (target.seasonId && ids.indexOf(target.seasonId) === -1) ids.unshift(target.seasonId);
+            if (!ids.length) target.global = false;
             target.seasonIds = ids;
           }
           if (!editId && !target.createdBy && currentUid()) target.createdBy = currentUid();

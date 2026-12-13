@@ -87,7 +87,7 @@ button,a,input,select,textarea{font-family:var(--font-condensed)}
   border:2px solid var(--border)!important;
   box-shadow:var(--we-bevel),var(--shadow-sm);
   backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-.card:hover,.match-card:hover,.user-card:hover,.wallet-card:hover,{
+.card:hover,.match-card:hover,.user-card:hover,.wallet-card:hover{
   transform:none;border-color:#ffd400!important;box-shadow:var(--we-bevel),var(--shadow)}
 .card-title,.leaderboard-title,.chart-section-hd,.section-title,.se-panel-title,
 .settle-panel-title,.bet-slip-title,.wps-title{
@@ -428,4 +428,104 @@ input[type="number"]{font-variant-numeric:tabular-nums}
 @media(max-width:680px){
   body{font-size:17px}
   th,td{font-size:15px}
+}
+
+/* ---------- all-tabs coverage pass (2026-12-13) ----------
+   Every tab/modal/table/form speaks the same WE3 menu language.
+   Components that only had old-theme styling are covered here. */
+.quick-add-btn{font-size:17px;padding:10px 20px}
+.quick-add-hint{background:rgba(255,212,0,.10);border:2px solid #ffd400;color:#ffd400;
+  padding:10px 14px;margin-bottom:16px;font-weight:700;letter-spacing:.5px;border-radius:var(--radius-sm)}
+[data-theme="light"] .quick-add-hint{color:#0d3380}
+.season-empty-note{color:var(--text-secondary);font-weight:600;letter-spacing:.5px;align-self:center}
+.history-filters,.stats-overview,.users-stats-bar,.wallet-profile-strip,
+.profile-tabs,.se-match,.se-self,.se-season-checks,.bet-market-tabs,
+.bet-options-grid,.mpm-slots-list,.exact-score-row,.score-input-row,
+.stake-row,.stake-input-wrap,.bet-user-header,.phb-quick-stats{
+  background:var(--we-panel-soft);border:2px solid var(--border);
+  box-shadow:var(--we-bevel);border-radius:var(--radius)}
+.history-filters,.stats-overview,.users-stats-bar{padding:14px}
+.se-match{padding:16px;margin-bottom:14px}
+.se-match-head{border-bottom:2px solid #ffd400;padding-bottom:8px;margin-bottom:10px}
+.se-match-teams{font-weight:700;text-transform:uppercase;letter-spacing:.5px;font-size:18px}
+.se-match-meta,.se-panel-sub,.se-ed-hint,.data-desc,.wallet-admin-note,
+.smart-lb-sub,.month-label,.msc-month,.so-lbl,.ss-lbl,.wps-lbl,
+.user-rank,.lb-stat,.pred-dist-label,.odds-pill-lbl{color:var(--text-secondary)}
+.se-self{padding:10px 14px;margin:10px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.se-self-locked{border-color:#ffb300}
+.se-unlock-msg{color:#ffd400;font-weight:700;letter-spacing:.5px;margin-top:8px}
+.se-check{display:flex;gap:8px;align-items:center;padding:8px 10px;border:2px solid var(--border);
+  background:#08245e;color:#eaf2ff;font-weight:600;border-radius:var(--radius-sm)}
+[data-theme="light"] .se-check{background:#fff;color:#04163d}
+.se-check:hover{border-color:#ffd400}
+.se-season-checks{display:flex;gap:8px;flex-wrap:wrap;padding:10px}
+.se-tag-expert{background:#ffd400;color:#04163d}
+.se-tag-default{background:#2b5cb8;color:#eaf2ff}
+.se-card-picks{display:flex;gap:8px;flex-wrap:wrap}
+.se-pick{border:2px solid var(--border);background:#08245e;color:#eaf2ff;
+  padding:4px 10px;font-weight:700;border-radius:var(--radius-sm)}
+[data-theme="light"] .se-pick{background:#fff;color:#04163d}
+.se-blur{filter:blur(3px)}
+.mpm-slot,.bet-slip,.bet-user-block{border:2px solid var(--border);border-radius:var(--radius)}
+.mpm-slot-header,.bet-user-header{border-bottom:2px solid #ffd400}
+.mpm-ob,.mpm-add-slot,.mpm-del-slot{background:linear-gradient(180deg,#0d3380,#04163d);
+  border:2px solid var(--border);color:#eaf2ff;font-weight:700;min-height:44px;
+  border-radius:var(--radius-sm);cursor:pointer}
+.mpm-ob:hover,.mpm-add-slot:hover{border-color:#ffd400;color:#ffd400}
+.mpm-ob.sel-home,.mpm-ob.sel-yes,.mpm-ob.sel-over{background:var(--we-select);color:#04163d;border-color:#fff3b0}
+.mpm-ob.sel-draw{background:#7d9cd6;color:#04163d}
+.mpm-ob.sel-away,.mpm-ob.sel-no,.mpm-ob.sel-under{background:linear-gradient(180deg,#c40000,#7d0000);color:#fff}
+.bet-option-label{font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.bet-option-odds{font-family:var(--font-display);color:#ffd400;font-size:12px}
+.bet-option-sublabel,.bet-slip-label,.stake-currency{color:var(--text-secondary)}
+.stake-error{color:#ff8a8a;font-weight:700}
+.res-won,.settle-won,.td-profit-pos,.profit-pos{color:#37d67a;font-weight:700}
+.res-lost,.settle-lost,.td-profit-neg,.profit-neg{color:#ff8a8a;font-weight:700}
+.res-pending,.settle-pending{color:#ffd400;font-weight:700}
+.res-void,.settle-void,.td-profit-zero{color:var(--text-secondary);font-weight:700}
+.bar-green,.progress-green{background:repeating-linear-gradient(90deg,#37d67a 0 8px,#1e9e52 8px 10px)}
+.bar-red{background:repeating-linear-gradient(90deg,#ff5252 0 8px,#c40000 8px 10px)}
+.bar-blue{background:repeating-linear-gradient(90deg,#4fc3f7 0 8px,#2b5cb8 8px 10px)}
+.bar-gold{background:repeating-linear-gradient(90deg,#ffd400 0 8px,#e6b800 8px 10px)}
+.h-outcome{border:2px solid currentColor;padding:2px 8px;font-weight:700;border-radius:var(--radius-sm)}
+.correct-outcome{color:#37d67a}.wrong-outcome{color:#ff8a8a}.no-pred{color:var(--text-muted)}
+.users-stat-chip,.stat-chip{border:2px solid currentColor;font-weight:700}
+.user-card-actions{display:flex;gap:8px;margin-top:10px}
+.btn-user-edit,.btn-user-delete{background:#08245e;border:2px solid var(--border);
+  color:#eaf2ff;font-weight:700;min-height:40px;padding:6px 14px;cursor:pointer}
+.btn-csv{background:linear-gradient(180deg,#37d67a,#1e9e52);color:#04163d;border:2px solid #a7f3c9}
+.profile-name{font-family:var(--font-display);color:#ffd400;line-height:1.5}
+[data-theme="light"] .profile-name{color:#0d3380}
+.wallet-profile-strip{padding:16px;margin:16px 0}
+.wps-val{font-family:var(--font-display);font-size:16px}
+.phb-header,.history-item{cursor:pointer}
+.phb-name,.bet-user-name,.user-name,.lb-user{font-weight:700}
+.confirm-msg,.es-msg,.data-info{color:var(--text-secondary)}
+.es-title{font-family:var(--font-display);color:#ffd400;line-height:1.5}
+[data-theme="light"] .es-title{color:#0d3380}
+.form-input{background:#020d33;border:2px solid var(--border);color:#eaf2ff;
+  font-size:17px;font-weight:600;padding:10px 12px;width:100%;border-radius:var(--radius-sm)}
+[data-theme="light"] .form-input{background:#fff;color:#04163d}
+.form-input:focus{border-color:#ffd400;outline:none}
+.role-badge-admin{color:#ffd400}.role-badge-regular{color:#7fb2ff}
+.streak-win{color:#37d67a}.streak-loss{color:#7fb2ff}
+.text-win{color:#37d67a}.text-loss{color:#ff8a8a}.text-gold{color:#ffd400}
+.text-accent{color:#4fc3f7}.text-secondary{color:var(--text-secondary)}
+.match-body,.match-footer{padding:14px}
+.match-meta{color:var(--text-secondary);font-weight:600;letter-spacing:.5px}
+.odds-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.odds-pill{border:2px solid var(--border);background:#08245e;padding:6px 10px;text-align:center}
+[data-theme="light"] .odds-pill{background:#fff}
+.odds-not-set{color:var(--text-muted);font-weight:600}
+.lb-val{font-family:var(--font-display);color:#ffd400}
+.roi-card{border-color:#4fc3f7!important}
+.roi-crown{font-weight:700;letter-spacing:1.5px;color:#4fc3f7;text-transform:uppercase}
+.smart-lb-title,.points-text{font-weight:700}
+.points-icon{font-size:28px}
+.auth-field{margin-bottom:14px}
+.auth-spinner{border-top-color:#04163d}
+.glass{backdrop-filter:none!important}
+@media(max-width:680px){
+  .quick-add-btn{width:100%}
+  .history-filters,.stats-overview{flex-direction:column}
 }
