@@ -1,0 +1,309 @@
+/* ============================================================
+   FOOTBALLIQ — PART 3
+   ACHIEVEMENTS & USER PROGRESSION  (styles)
+   Loaded only by /index.html. Reuses tokens from
+   style.css and adds the gallery, rarity styling,
+   badge animations and the unlock celebration overlay.
+   ============================================================ */
+
+/* ==========================================================
+   SUMMARY HEADER (ring + rarity legend)
+   ========================================================== */
+.ach-summary {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 22px;
+  margin-bottom: 8px;
+}
+.ach-summary-ring {
+  --p: 0;
+  flex-shrink: 0;
+  width: 92px; height: 92px;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, var(--bg-primary) 70%, transparent 71%),
+    conic-gradient(var(--accent) calc(var(--p) * 1%), rgba(255,255,255,0.08) 0);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  animation: achRingIn .8s cubic-bezier(.2,.8,.25,1) both;
+}
+@keyframes achRingIn { from { transform: scale(.8) rotate(-30deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
+.ach-summary-ring-inner { text-align: center; }
+.ach-summary-pct { font-family: var(--font-display); font-size: 26px; color: var(--accent); line-height: 1; }
+.ach-summary-sub { font-family: var(--font-condensed); font-size: 12px; color: var(--text-muted); letter-spacing: .5px; }
+.ach-summary-meta { flex: 1; }
+.ach-summary-title { font-family: var(--font-display); font-size: 22px; letter-spacing: 1px; color: var(--text-primary); margin-bottom: 10px; }
+.ach-summary-legend { display: flex; gap: 14px; flex-wrap: wrap; }
+.ach-legend-chip {
+  --rar-color: #8890aa;
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: var(--font-condensed); font-size: 12px; letter-spacing: .5px;
+  color: var(--text-secondary);
+}
+.ach-legend-chip strong { color: var(--rar-color); }
+.ach-legend-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--rar-color); box-shadow: 0 0 8px var(--rar-color); }
+
+/* ==========================================================
+   ACHIEVEMENT GRID
+   ========================================================== */
+.ach-picker { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+.ach-picker-lbl { font-family: var(--font-condensed); font-size: 13px; letter-spacing: .8px; text-transform: uppercase; color: var(--text-muted); }
+.ach-empty { padding: 40px; text-align: center; color: var(--text-muted); }
+
+.ach-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 14px;
+}
+.ach-grid-profile { grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); }
+
+/* ==========================================================
+   ACHIEVEMENT CARD
+   ========================================================== */
+.ach-card {
+  --rar-color: #8890aa;
+  --rar-glow: rgba(136,144,170,0.4);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 20px 14px 16px;
+  border-radius: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  text-align: center;
+  overflow: hidden;
+  transition: transform .25s cubic-bezier(.2,.8,.25,1), box-shadow .25s, border-color .25s;
+  animation: achCardIn .45s ease both;
+}
+@keyframes achCardIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+
+.ach-card:hover { transform: translateY(-4px); box-shadow: 0 14px 30px rgba(0,0,0,.35); }
+
+/* rarity top border accent */
+.ach-card::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  background: var(--rar-color);
+  opacity: .85;
+}
+
+/* unlocked cards glow in their rarity colour */
+.ach-card.unlocked {
+  border-color: color-mix(in srgb, var(--rar-color) 45%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--rar-color) 25%, transparent), 0 8px 24px rgba(0,0,0,.3);
+}
+.ach-card.unlocked:hover {
+  box-shadow: 0 0 0 1px var(--rar-color), 0 0 26px var(--rar-glow), 0 14px 30px rgba(0,0,0,.4);
+}
+/* legendary unlocked gets an animated aura */
+.ach-card.unlocked.rar-legendary { animation: achCardIn .45s ease both, achLegendaryPulse 3s ease-in-out infinite; }
+@keyframes achLegendaryPulse {
+  0%,100% { box-shadow: 0 0 0 1px var(--rar-color), 0 0 16px var(--rar-glow), 0 8px 24px rgba(0,0,0,.3); }
+  50%     { box-shadow: 0 0 0 1px var(--rar-color), 0 0 34px var(--rar-glow), 0 8px 24px rgba(0,0,0,.3); }
+}
+
+/* locked cards are desaturated */
+.ach-card.locked { opacity: .82; }
+.ach-card.locked .ach-card-badge { filter: grayscale(1); }
+.ach-card.locked .ach-card-name { color: var(--text-secondary); }
+
+.ach-card-rarity {
+  position: absolute; top: 9px; right: 10px;
+  font-family: var(--font-condensed); font-size: 9px; font-weight: 700;
+  letter-spacing: .8px; text-transform: uppercase;
+  padding: 2px 7px; border-radius: 999px;
+  color: var(--rar-color);
+  background: color-mix(in srgb, var(--rar-color) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--rar-color) 35%, transparent);
+}
+
+/* badge / icon disc */
+.ach-card-badge {
+  position: relative;
+  width: 64px; height: 64px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--rar-color) 30%, transparent), transparent 70%), var(--bg-glass);
+  border: 2px solid color-mix(in srgb, var(--rar-color) 50%, var(--border));
+  margin-top: 4px;
+  transition: transform .25s;
+}
+.ach-card.unlocked .ach-card-badge {
+  box-shadow: 0 0 18px var(--rar-glow), inset 0 0 12px color-mix(in srgb, var(--rar-color) 20%, transparent);
+}
+.ach-card:hover .ach-card-badge { transform: scale(1.08) rotate(-4deg); }
+.ach-card-icon { font-size: 30px; line-height: 1; filter: drop-shadow(0 2px 6px rgba(0,0,0,.5)); }
+
+/* shine sweep on unlocked badges */
+.ach-card-shine {
+  position: absolute; inset: 0; border-radius: 50%; overflow: hidden; pointer-events: none;
+}
+.ach-card-shine::after {
+  content: ''; position: absolute; top: -120%; left: -40%;
+  width: 60%; height: 340%;
+  background: linear-gradient(115deg, transparent, rgba(255,255,255,.55), transparent);
+  transform: rotate(20deg);
+  animation: achShine 3.5s ease-in-out infinite;
+}
+@keyframes achShine {
+  0%, 70% { left: -60%; }
+  100%    { left: 130%; }
+}
+
+.ach-card-name {
+  font-family: var(--font-condensed); font-weight: 700; font-size: 14px;
+  letter-spacing: .4px; color: var(--text-primary); line-height: 1.15;
+}
+.ach-card-desc { font-size: 11px; color: var(--text-muted); line-height: 1.35; min-height: 30px; }
+
+/* progress bar */
+.ach-progress {
+  width: 100%; height: 6px; border-radius: 999px;
+  background: rgba(255,255,255,.08); overflow: hidden; margin-top: 2px;
+}
+.ach-progress-bar {
+  height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, var(--rar-color), color-mix(in srgb, var(--rar-color) 50%, #fff));
+  box-shadow: 0 0 8px var(--rar-glow);
+  transition: width .6s cubic-bezier(.2,.8,.25,1);
+}
+.ach-progress-txt { font-family: var(--font-condensed); font-size: 11px; letter-spacing: .5px; color: var(--text-muted); }
+.ach-unlocked-tag {
+  font-family: var(--font-condensed); font-size: 11px; font-weight: 600; letter-spacing: .5px;
+  color: var(--rar-color);
+}
+
+/* ==========================================================
+   PROFILE — IDENTITY CARD
+   ========================================================== */
+.profile-identity {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  margin: 16px 0 24px;
+}
+.pid-item { display: flex; flex-direction: column; gap: 6px; }
+.pid-label {
+  font-family: var(--font-condensed); font-size: 10px; font-weight: 700;
+  letter-spacing: 1px; text-transform: uppercase; color: var(--text-muted);
+}
+.pid-value {
+  display: flex; align-items: center; gap: 7px;
+  font-family: var(--font-condensed); font-size: 15px; font-weight: 600; color: var(--text-primary);
+}
+.pid-value.pid-muted { color: var(--text-muted); font-weight: 400; font-style: italic; }
+.pid-flag { font-size: 22px; line-height: 1; }
+.pid-rank { font-family: var(--font-display); font-size: 20px; letter-spacing: 1px; color: var(--accent); }
+.pid-ach { font-family: var(--font-condensed); font-weight: 700; color: var(--gold); }
+
+/* ==========================================================
+   UNLOCK CELEBRATION OVERLAY
+   ========================================================== */
+.ach-celebrate-overlay {
+  --rar-color: #ffd700;
+  --rar-glow: rgba(255,215,0,.6);
+  position: fixed; inset: 0; z-index: 6000;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(5,6,10,0); backdrop-filter: blur(0px);
+  transition: background .4s, backdrop-filter .4s;
+  pointer-events: none;
+}
+.ach-celebrate-overlay.show {
+  background: rgba(5,6,10,.62); backdrop-filter: blur(6px);
+  pointer-events: auto;
+}
+.ach-celebrate-card {
+  position: relative;
+  width: 320px; max-width: 86vw;
+  padding: 34px 26px 26px;
+  border-radius: 22px;
+  text-align: center;
+  background: linear-gradient(160deg, rgba(255,255,255,.08), rgba(255,255,255,.02));
+  border: 1px solid color-mix(in srgb, var(--rar-color) 45%, rgba(255,255,255,.1));
+  box-shadow: 0 24px 70px rgba(0,0,0,.6), 0 0 40px var(--rar-glow);
+  transform: scale(.7) translateY(20px); opacity: 0;
+  transition: transform .45s cubic-bezier(.2,1.3,.3,1), opacity .35s;
+  overflow: hidden;
+}
+.ach-celebrate-overlay.show .ach-celebrate-card { transform: scale(1) translateY(0); opacity: 1; }
+
+/* rotating rays behind the badge */
+.ach-celebrate-rays {
+  position: absolute; top: -40%; left: 50%; width: 360px; height: 360px;
+  transform: translateX(-50%);
+  background: repeating-conic-gradient(from 0deg,
+    color-mix(in srgb, var(--rar-color) 22%, transparent) 0deg,
+    transparent 12deg, transparent 24deg);
+  animation: achRays 12s linear infinite;
+  pointer-events: none; opacity: .8;
+}
+@keyframes achRays { to { transform: translateX(-50%) rotate(360deg); } }
+
+/* spark burst */
+.ach-celebrate-sparks { position: absolute; top: 70px; left: 50%; width: 0; height: 0; }
+.ach-spark {
+  position: absolute; left: 0; top: 0;
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--rar-color);
+  box-shadow: 0 0 10px var(--rar-glow);
+  animation: achSpark 1s ease-out forwards;
+}
+@keyframes achSpark {
+  0%   { transform: translate(0,0) scale(1); opacity: 1; }
+  100% { transform: translate(var(--sx), var(--sy)) scale(0); opacity: 0; }
+}
+
+.ach-celebrate-badge {
+  position: relative; z-index: 2;
+  width: 110px; height: 110px; margin: 0 auto 14px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--rar-color) 40%, transparent), transparent 70%), rgba(255,255,255,.06);
+  border: 3px solid var(--rar-color);
+  box-shadow: 0 0 30px var(--rar-glow), inset 0 0 20px color-mix(in srgb, var(--rar-color) 25%, transparent);
+  animation: achBadgePop .6s cubic-bezier(.2,1.4,.3,1) both;
+}
+@keyframes achBadgePop { from { transform: scale(0) rotate(-40deg); } to { transform: scale(1) rotate(0); } }
+.ach-celebrate-icon { font-size: 54px; line-height: 1; filter: drop-shadow(0 3px 8px rgba(0,0,0,.5)); }
+
+.ach-celebrate-kicker {
+  position: relative; z-index: 2;
+  font-family: var(--font-condensed); font-size: 12px; font-weight: 700;
+  letter-spacing: 3px; text-transform: uppercase; color: var(--text-secondary);
+}
+.ach-celebrate-name {
+  position: relative; z-index: 2;
+  font-family: var(--font-display); font-size: 30px; letter-spacing: 1.5px;
+  color: #fff; margin-top: 4px; line-height: 1;
+  text-shadow: 0 0 22px var(--rar-glow);
+}
+.ach-celebrate-rarity {
+  position: relative; z-index: 2;
+  font-family: var(--font-condensed); font-weight: 700; font-size: 13px;
+  letter-spacing: 2px; text-transform: uppercase; margin-top: 6px;
+}
+.ach-celebrate-desc {
+  position: relative; z-index: 2;
+  font-size: 12.5px; color: var(--text-secondary); line-height: 1.45; margin-top: 10px;
+}
+
+/* ==========================================================
+   RESPONSIVE
+   ========================================================== */
+@media (max-width: 600px) {
+  .ach-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .ach-summary { flex-direction: column; text-align: center; gap: 14px; }
+  .ach-summary-legend { justify-content: center; }
+}
