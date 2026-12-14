@@ -3,12 +3,13 @@
 Betting method tracker with a Winning Eleven 3 modern theme: PS1 game-menu
 identity (blue panels, yellow selection, triangle cursor, pixel titles)
 with modern spacing, corners and transitions. Live at
-https://predict.cdncacheflow.com. Static site, data in browser
-localStorage only, no backend.
+https://predict.cdncacheflow.com.
 
-Tabs: Dashboard, Matches, Method Lab, Bet History, Users, Rankings, Data
-(admin). Points predictions, expert panels and Profit Board were removed;
-Rankings/Dashboard use betting profit and settled-only ROI.
+Tabs: Dashboard, Matches, Method Lab, Team Lab, Users. Data is in
+admin settings. Points predictions, expert panels and Profit Board were
+removed; Rankings/Dashboard use betting profit and settled-only ROI.
+User accounts, matches, bets and methods still live in each browser's
+localStorage; Team Lab is the first backend-powered section.
 
 ## Method Lab
 
@@ -20,6 +21,39 @@ breakeven rate, settled-only ROI, units, profit, max drawdown, losing
 streak and current bankroll, plus a bankroll-growth chart and filters
 (method, market, league, odds, date, paper/real).
 
+## Team Lab
+
+Search and compare two teams across all competitions, league only,
+Champions League, Europe, or domestic cup. It shows home/away splits,
+attack/defence, form, goals/BTTS/Over/clean sheets, first/second-half
+goals, possession/shots when the provider supplies them, style labels and
+radar, competition splits, matchup edges, transparent Poisson
+probabilities with sample warnings, and saved signals that can create a
+Method Lab method.
+
+Backend: `backend/` is a dependency-free Node service deployed as the
+`kdb-team-lab-api` container on the same VPS. Caddy routes same-origin
+`/api/team-lab/*` to it. It caches aggressively (catalog 24h, schedules
+and analysis 6h, match stats 7d), rate-limits clients and provider calls,
+validates ids/scopes, and only calls fixed provider hosts.
+
+Data sources:
+
+- ESPN public endpoints are the no-key fallback for the supported major
+  leagues and UEFA competitions. Injuries/lineups are not in this
+  fallback, and xG is shown as unavailable rather than estimated.
+- API-Football is the primary enrichment adapter when
+  `API_FOOTBALL_KEY` is set in the server-only `backend/.env`
+  (`chmod 600`, never committed). It is used for xG only when the
+  provider returns expected-goals fixture statistics.
+- football-data.org adapter status activates with `FOOTBALL_DATA_KEY`
+  in the same server env file.
+
+To add a free API-Football key later: create the key in your own
+API-Football account, put it only in `/root/kdb-api/.env` on the server
+as `API_FOOTBALL_KEY=...`, keep the file mode 600, then recreate the
+`kdb-team-lab-api` container. Do not send the key in chat or commit it.
+
 ## Performance notes
 
 - `bundle.min.css` is built from `style.css`, `auth.css`, `seasons.css`,
@@ -30,5 +64,5 @@ streak and current bankroll, plus a bankroll-growth chart and filters
   lazy-loaded only when Method Lab first opens.
 - Roles are admin and regular only. The first account created in a fresh
   browser becomes admin. Seasons start empty; admin creates them.
-- Mobile: bottom thumb navigation, 48px+ tap targets, single-column
-  forms, sticky modal actions and safe-area padding.
+- Mobile: bottom thumb navigation (5 tabs), 48px+ tap targets,
+  single-column forms, sticky modal actions and safe-area padding.

@@ -175,7 +175,7 @@ function showPage(name) {
   if (name==='bethistory') name='methodlab';
   if (name==='rankings') name='dashboard';
   if (name==='data') { openDataSettings(); return; }
-  const names = ['dashboard','matches','methodlab','users'];
+  const names = ['dashboard','matches','methodlab','teamlab','users'];
   if (!names.includes(name)) name='dashboard';
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
@@ -202,6 +202,7 @@ function renderPage(name) {
   if (name==='dashboard') { renderDashboard(); renderRankings(); }
   else if (name==='matches') renderMatches();
   else if (name==='methodlab') { if (window.MethodLab) MethodLab.render(); renderBetHistory(); }
+  else if (name==='teamlab') { if (window.TeamLab) TeamLab.render(); }
   else if (name==='users') renderUsers();
 }
 function openDataSettings() {

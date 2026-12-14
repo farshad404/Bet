@@ -14,7 +14,7 @@
 
   <!-- Application Styles: bundle.min.css built by tools/build-css.py from
        style.css + auth.css + seasons.css + we3.css (sources kept readable) -->
-  <link rel="stylesheet" href="bundle.min.css?v=9d1c573d"/>
+  <link rel="stylesheet" href="bundle.min.css?v=5030e350"/>
 </head>
 <!-- PART 1 — start gated (auth-locked); init() unlocks for a valid session -->
 <body class="auth-locked">
@@ -28,6 +28,7 @@
     <button class="nav-tab active" onclick="showPage('dashboard')">Dashboard</button>
     <button class="nav-tab" onclick="showPage('matches')">Matches</button>
     <button class="nav-tab" onclick="showPage('methodlab')">🧪 Method Lab</button>
+    <button class="nav-tab" onclick="showPage('teamlab')">📊 Team Lab</button>
     <button class="nav-tab" onclick="showPage('users')">Users</button>
   </div>
   <div class="nav-actions">
@@ -156,6 +157,15 @@
 
     <!-- Per-player accordion blocks -->
     <div id="histPlayerBlocks"></div>
+  </div>
+
+  <!-- ===== TEAM LAB PAGE ===== -->
+  <div class="page" id="page-teamlab">
+    <div class="page-header">
+      <div class="page-title">📊 TEAM LAB</div>
+      <div class="page-subtitle">Home/away form, attack vs defence, style and matchup signals</div>
+    </div>
+    <div id="teamLabRoot"></div>
   </div>
 
 </div><!-- /main -->
@@ -715,11 +725,12 @@
 <nav class="bottom-nav" aria-label="Main">
   <button data-page="dashboard" class="active" onclick="showPage('dashboard')">🏠<span>Home</span></button>
   <button data-page="matches" onclick="showPage('matches')">⚽<span>Matches</span></button>
-  <button data-page="methodlab" onclick="showPage('methodlab')">🧪<span>Lab</span></button>
+  <button data-page="methodlab" onclick="showPage('methodlab')">🧪<span>Method</span></button>
+  <button data-page="teamlab" onclick="showPage('teamlab')">📊<span>Teams</span></button>
   <button data-page="users" onclick="showPage('users')">👤<span>Users</span></button>
 </nav>
 <!-- Application Script -->
-<script defer src="app.js?v=4b5d14cc"></script>
+<script defer src="app.js?v=ea19e3f6"></script>
 <!-- PART 1 — Authentication / Roles / Privacy logic (loads after app.js) -->
 <script defer src="auth.js?v=7cc06b06"></script>
 <!-- Real-world clock (Asia/Tehran) — loads before seasons.js -->
@@ -727,5 +738,6 @@
 <!-- Season management (loads after auth.js) -->
 <script defer src="seasons.js?v=51501e43"></script>
 <script defer src="methodlab.js?v=74e8f9a8"></script>
+<script defer src="teamlab.js?v=bb9686e4"></script>
 </body>
 </html>

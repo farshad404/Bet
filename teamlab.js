@@ -1,0 +1,201 @@
+/* KDB Team Lab — backend-powered team analysis (/api/team-lab/*). */
+(function(){
+'use strict';
+var state={home:null,away:null,scope:'all',result:null,loading:false,teams:[]};
+function esc(s){return typeof escHtml==='function'?escHtml(String(s==null?'':s)):String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
+function fmt(v,suffix){return v==null||v===''?'—':v+(suffix||'');}
+function snapshots(){if(!Array.isArray(db.teamLabSnapshots))db.teamLabSnapshots=[];return db.teamLabSnapshots;}
+function api(path){return fetch(path,{headers:{Accept:'application/json'}}).then(function(r){
+  return r.json().catch(function(){return {};}).then(function(j){
+    if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j;});});}
+function teamOptions(selected){
+  return '<option value="">Select team…</option>'+state.teams.map(function(t){
+    return '<option value="'+esc(t.id)+'"'+(String(selected)===String(t.id)?' selected':'')+'>'+esc(t.name)+(t.leagueName?' · '+esc(t.leagueName):'')+'</option>';
+  }).join('');
+}
+function controls(){
+  return '<div class="card tl-controls">'
+    +'<div class="tl-control-grid">'
+    +'<div class="form-group"><label class="form-label">🔎 Search teams</label>'
+    +'<input class="form-control" id="tlSearch" placeholder="Arsenal, Real Madrid, Bayern…" oninput="TeamLab.search(this.value)"></div>'
+    +'<div class="form-group"><label class="form-label">🏠 Home team</label>'
+    +'<select class="form-control" id="tlHome" onchange="TeamLab.pick(\'home\',this.value)">'+teamOptions(state.home)+'</select></div>'
+    +'<div class="form-group"><label class="form-label">✈️ Away team</label>'
+    +'<select class="form-control" id="tlAway" onchange="TeamLab.pick(\'away\',this.value)">'+teamOptions(state.away)+'</select></div>'
+    +'<div class="form-group"><label class="form-label">Competition scope</label>'
+    +'<select class="form-control" id="tlScope" onchange="TeamLab.setScope(this.value)">'
+    +[['all','All competitions'],['league','League only'],['ucl','Champions League'],['europe','Europe (UCL/UEL/UECL)'],['cup','Domestic cup']]
+      .map(function(x){return '<option value="'+x[0]+'"'+(state.scope===x[0]?' selected':'')+'>'+x[1]+'</option>';}).join('')
+    +'</select></div></div>'
+    +'<div class="tl-actions"><button class="btn btn-primary quick-add-btn" onclick="TeamLab.analyze()" '+(state.loading?'disabled':'')+'>'
+    +(state.loading?'⏳ Analyzing…':'▶ Analyze Matchup')+'</button>'
+    +'<span class="text-secondary" id="tlStatus">'+(state.teams.length?state.teams.length+' teams loaded':'Loading team catalog…')+'</span></div>'
+    +'<div class="tl-source-note">Source: ESPN public fallback via KDB backend cache. xG appears only when API-Football key is configured on the server and provider returns it; unavailable metrics show —.</div>'
+    +'</div>';
+}
+function render(){
+  var root=document.getElementById('teamLabRoot');if(!root)return;
+  root.innerHTML=controls()+'<div id="tlResult">'+(state.result?resultHtml(state.result):emptyHtml())+'</div>'+snapshotHtml();
+  if(!state.teams.length)loadTeams('');
+}
+function emptyHtml(){
+  return '<div class="empty-state"><div class="es-icon">📊</div><div class="es-title">Pick two teams</div>'
+    +'<div class="es-msg">Home/away splits, attack vs defence, style radar, league vs Champions League, matchup edges and transparent probabilities.</div></div>';
+}
+var searchTimer=null;
+function search(q){
+  clearTimeout(searchTimer);
+  searchTimer=setTimeout(function(){loadTeams(q);},300);
+}
+function loadTeams(q){
+  api('/api/team-lab/teams?q='+encodeURIComponent(q||'')).then(function(j){
+    state.teams=j.teams||[];
+    var home=document.getElementById('tlHome'),away=document.getElementById('tlAway'),status=document.getElementById('tlStatus');
+    if(home)home.innerHTML=teamOptions(state.home);
+    if(away)away.innerHTML=teamOptions(state.away);
+    if(status)status.textContent=state.teams.length+' teams · '+j.source;
+  }).catch(function(e){
+    var status=document.getElementById('tlStatus');
+    if(status)status.textContent='⚠️ Team catalog unavailable: '+e.message;
+  });
+}
+function pick(side,id){state[side]=id||null;}
+function setScope(scope){state.scope=scope;}
+function analyze(){
+  var home=document.getElementById('tlHome'),away=document.getElementById('tlAway');
+  state.home=home?home.value:state.home;state.away=away?away.value:state.away;
+  if(!state.home||!state.away){toast('Select both teams','warn');return;}
+  if(state.home===state.away){toast('Choose two different teams','warn');return;}
+  state.loading=true;render();
+  api('/api/team-lab/analyze?homeId='+encodeURIComponent(state.home)+'&awayId='+encodeURIComponent(state.away)+'&scope='+encodeURIComponent(state.scope))
+    .then(function(j){state.result=j;state.loading=false;render();})
+    .catch(function(e){state.loading=false;render();toast('Team Lab: '+e.message,'error');});
+}
+function statRow(label,a,b,suffix){
+  return '<tr><td>'+esc(label)+'</td><td>'+fmt(a,suffix)+'</td><td>'+fmt(b,suffix)+'</td></tr>';
+}
+function splitTable(title,h,a){
+  return '<div class="card tl-panel"><div class="chart-section-hd">'+esc(title)+'</div><div class="table-wrap"><table class="hist-table tl-table"><thead><tr><th>Metric</th><th>Home team</th><th>Away team</th></tr></thead><tbody>'
+    +statRow('Played',h.played,a.played)+statRow('W-D-L',h.won+'-'+h.drawn+'-'+h.lost,a.won+'-'+a.drawn+'-'+a.lost)
+    +statRow('Points / match',h.ppg,a.ppg)+statRow('Goals for / match',h.gfPerMatch,a.gfPerMatch)
+    +statRow('Goals against / match',h.gaPerMatch,a.gaPerMatch)
+    +statRow('Clean sheets',h.cleanSheetRate,a.cleanSheetRate,'%')
+    +statRow('BTTS',h.bttsRate,a.bttsRate,'%')+statRow('Over 2.5',h.over25Rate,a.over25Rate,'%')
+    +'</tbody></table></div></div>';
+}
+function radarSvg(home,away){
+  var keys=['attack','defence','possession','pressing','directness','width'];
+  var labels={attack:'ATT',defence:'DEF',possession:'POSS',pressing:'PRESS',directness:'DIRECT',width:'WIDTH'};
+  function points(r){
+    return keys.map(function(k,i){
+      var ang=-Math.PI/2+i*Math.PI/3,rad=(r[k]||0)/100*78;
+      return (110+Math.cos(ang)*rad).toFixed(1)+','+(96+Math.sin(ang)*rad).toFixed(1);
+    }).join(' ');
+  }
+  var grid=[25,50,75,100].map(function(v){
+    var r={};keys.forEach(function(k){r[k]=v;});
+    return '<polygon points="'+points(r)+'" class="tl-radar-grid"/>';
+  }).join('');
+  var text=keys.map(function(k,i){
+    var ang=-Math.PI/2+i*Math.PI/3;
+    return '<text x="'+(110+Math.cos(ang)*96)+'" y="'+(100+Math.sin(ang)*88)+'" text-anchor="middle">'+labels[k]+'</text>';
+  }).join('');
+  return '<svg class="tl-radar" viewBox="0 0 220 192" role="img" aria-label="Style radar">'+grid
+    +'<polygon points="'+points(home.style.radar)+'" class="tl-radar-home"/>'
+    +'<polygon points="'+points(away.style.radar)+'" class="tl-radar-away"/>'+text+'</svg>';
+}
+function teamCard(t,side){
+  var o=t.overall;
+  return '<div class="card tl-team-card"><div class="tl-team-head">'
+    +(t.team.logo?'<img src="'+esc(t.team.logo)+'" alt="" loading="lazy">':'')
+    +'<div><div class="tl-team-name">'+esc(t.team.name)+'</div><div class="text-secondary">'+esc(side)+' · '+esc(t.team.leagueName||'Europe')+' · sample '+t.sample+'</div></div></div>'
+    +'<div class="tl-form">Last 5 <strong>'+esc(t.last5.sequence||'—')+'</strong> · Last 10 <strong>'+esc(t.last10.sequence||'—')+'</strong></div>'
+    +'<div class="tl-chips">'+t.style.labels.map(function(x){return '<span class="stat-chip chip-blue">'+esc(x)+'</span>';}).join('')+'</div>'
+    +'<div class="tl-mini-grid">'
+    +'<div><span>Attack</span><strong>'+fmt(o.gfPerMatch)+' GF</strong></div>'
+    +'<div><span>Defence</span><strong>'+fmt(o.gaPerMatch)+' GA</strong></div>'
+    +'<div><span>Possession</span><strong>'+fmt(o.possession,'%')+'</strong></div>'
+    +'<div><span>Shots</span><strong>'+fmt(o.shots)+' / '+fmt(o.shotsOnTarget)+' OT</strong></div>'
+    +'<div><span>xG / xGA</span><strong>'+fmt(o.xg)+' / '+fmt(o.xga)+'</strong></div>'
+    +'<div><span>1st / 2nd half GF</span><strong>'+fmt(o.firstHalfFor)+' / '+fmt(o.secondHalfFor)+'</strong></div>'
+    +'</div></div>';
+}
+function breakdownHtml(r){
+  var kinds=[['league','League'],['ucl','Champions League'],['europe','Europe'],['cup','Cup']];
+  var rows=kinds.filter(function(k){return r.home.breakdown[k[0]]||r.away.breakdown[k[0]];}).map(function(k){
+    var h=r.home.breakdown[k[0]],a=r.away.breakdown[k[0]];
+    function cell(x){return x?x.played+'P · '+x.won+'-'+x.drawn+'-'+x.lost+' · '+fmt(x.gfPerMatch)+'/'+fmt(x.gaPerMatch)+' GF/GA':'—';}
+    return '<tr><td>'+k[1]+'</td><td>'+cell(h)+'</td><td>'+cell(a)+'</td></tr>';
+  }).join('');
+  if(!rows)return '';
+  return '<div class="card tl-panel"><div class="chart-section-hd">🏆 Competition Split</div><div class="table-wrap"><table class="hist-table tl-table"><thead><tr><th>Scope</th><th>'+esc(r.home.team.name)+'</th><th>'+esc(r.away.team.name)+'</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';
+}
+function resultHtml(r){
+  var p=r.probabilities;
+  return '<div class="tl-team-grid">'+teamCard(r.home,'HOME')+teamCard(r.away,'AWAY')+'</div>'
+    +'<div class="card tl-panel tl-prob"><div class="chart-section-hd">🎯 Transparent Probabilities</div>'
+    +'<div class="tl-prob-grid">'
+    +'<div><span>'+esc(r.home.team.name)+'</span><strong>'+p.homeWin+'%</strong></div>'
+    +'<div><span>Draw</span><strong>'+p.draw+'%</strong></div>'
+    +'<div><span>'+esc(r.away.team.name)+'</span><strong>'+p.awayWin+'%</strong></div>'
+    +'<div><span>BTTS</span><strong>'+p.btts+'%</strong></div>'
+    +'<div><span>Over 2.5</span><strong>'+p.over25+'%</strong></div>'
+    +'<div><span>Expected goals</span><strong>'+p.expectedGoals.home+' – '+p.expectedGoals.away+'</strong></div></div>'
+    +'<div class="text-secondary">'+esc(p.model)+' Confidence: '+esc(p.confidence)+'. Top scores: '
+    +p.topScores.map(function(s){return esc(s.score)+' '+s.probability+'%';}).join(' · ')+'</div>'
+    +(p.sampleWarning?'<div class="tl-warning">⚠️ '+esc(p.sampleWarning)+'</div>':'')
+    +'<div class="tl-actions"><button class="btn btn-primary" onclick="TeamLab.saveSnapshot()">💾 Save Signal</button>'
+    +'<button class="btn btn-secondary" onclick="TeamLab.createMethod()">🧪 Create Method From Signal</button></div></div>'
+    +'<div class="tl-two-col"><div class="card tl-panel"><div class="chart-section-hd">🕸️ Style Radar</div>'+radarSvg(r.home,r.away)
+    +'<div class="tl-legend"><span class="tl-dot-home"></span>'+esc(r.home.team.name)+' <span class="tl-dot-away"></span>'+esc(r.away.team.name)+'</div></div>'
+    +'<div class="card tl-panel"><div class="chart-section-hd">⚔️ Matchup Edges</div>'
+    +(r.matchup.length?r.matchup.map(function(m){
+      return '<div class="tl-edge"><strong>'+esc(m.label)+'</strong><span>'+fmt(m.home,m.unit)+' vs '+fmt(m.away,m.unit)+' · edge '+esc(m.edge)+'</span></div>';
+    }).join(''):'<div class="text-secondary">No clear metric edges in this sample.</div>')+'</div></div>'
+    +splitTable('🏠 Home Split vs ✈️ Away Split',r.home.home,r.away.away)
+    +splitTable('📊 Overall Attack / Defence',r.home.overall,r.away.overall)
+    +breakdownHtml(r)
+    +'<div class="tl-source-note">Generated '+esc(new Date(r.generatedAt).toLocaleString())+(r.cached?' · cached':'')+' · '+esc(r.source.primary)+' '+esc(r.source.limits)+' '+esc(r.source.apiFootball)+'</div>';
+}
+function signalText(){
+  var r=state.result;if(!r)return '';
+  var p=r.probabilities;
+  return r.home.team.name+' vs '+r.away.team.name+' ['+r.scope+'] model '+p.homeWin+'/'+p.draw+'/'+p.awayWin
+    +', BTTS '+p.btts+'%, O2.5 '+p.over25+'%, xG-model '+p.expectedGoals.home+'-'+p.expectedGoals.away
+    +', confidence '+p.confidence+', samples '+r.home.sample+'/'+r.away.sample;
+}
+function saveSnapshot(){
+  if(!state.result)return;
+  snapshots().unshift({id:'tl_'+Date.now(),at:new Date().toISOString(),text:signalText(),
+    home:state.result.home.team.name,away:state.result.away.team.name,scope:state.scope,
+    probabilities:state.result.probabilities});
+  db.teamLabSnapshots=snapshots().slice(0,30);save();render();toast('Team Lab signal saved ✓','success');
+}
+function createMethod(){
+  if(!state.result)return;
+  saveSnapshotSilent();
+  showPage('methodlab');
+  setTimeout(function(){
+    if(window.MethodLab)MethodLab.openMethodModal();
+    var name=document.getElementById('mlName'),rule=document.getElementById('mlRule'),market=document.getElementById('mlMarket');
+    if(name)name.value='Team Lab: '+state.result.home.team.name+' vs '+state.result.away.team.name;
+    if(rule)rule.value=signalText();
+    if(market)market.value='all';
+  },50);
+}
+function saveSnapshotSilent(){
+  snapshots().unshift({id:'tl_'+Date.now(),at:new Date().toISOString(),text:signalText()});
+  db.teamLabSnapshots=snapshots().slice(0,30);save();
+}
+function snapshotHtml(){
+  var rows=snapshots().slice(0,8);
+  if(!rows.length)return '';
+  return '<div class="section-title mt-24 mb-16"><span class="icon">💾</span> Saved Team Lab Signals</div>'
+    +'<div class="card tl-panel">'+rows.map(function(s){
+      return '<div class="tl-edge"><strong>'+esc(new Date(s.at).toLocaleString())+'</strong><span>'+esc(s.text)+'</span></div>';
+    }).join('')+'</div>';
+}
+window.TeamLab={render:render,search:search,pick:pick,setScope:setScope,analyze:analyze,
+  saveSnapshot:saveSnapshot,createMethod:createMethod};
+window.renderTeamLab=render;
+})();

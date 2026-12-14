@@ -1,0 +1,24 @@
+services:
+  kdb-api:
+    build: .
+    container_name: kdb-team-lab-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - PORT=8092
+      - CACHE_DIR=/data/cache
+    volumes:
+      - kdb_api_cache:/data/cache
+    expose:
+      - "8092"
+    networks:
+      - site_default
+
+volumes:
+  kdb_api_cache:
+
+networks:
+  site_default:
+    external: true
+    name: site_default

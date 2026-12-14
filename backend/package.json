@@ -1,0 +1,1 @@
+{"description":"KDB Team Lab backend: cached football team analysis API","engines":{"node":">=20"},"main":"server.js","name":"kdb-team-lab-api","private":true,"scripts":{"start":"node server.js","test":"node --test test/*.test.js"},"version":"1.0.0"}
