@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 process.env.CACHE_DIR = '/tmp/kdb-team-lab-test-cache';
-const { aggregate, probabilities, styleProfile } = require('../server');
+const { aggregate, seasonProfile, previousMatches, probabilities, styleProfile, TTL, REFRESH_COOLDOWN_MS } = require('../server');
 
 const matches = [
   { gf:2, ga:0, home:true, stats:{ possession:60, shots:15, shotsOnTarget:6, shotsAgainst:8, firstHalfFor:1, secondHalfFor:1, firstHalfAgainst:0, secondHalfAgainst:0 } },
@@ -31,4 +31,23 @@ test('probabilities sum near 100 and warn on small sample', () => {
   assert.ok(Math.abs(p.homeWin + p.draw + p.awayWin - 100) < 0.3);
   assert.match(p.sampleWarning, /Small sample/);
   assert.equal(p.topScores.length, 5);
+});
+
+test('season profile and previous matches expose streaks/extremes/stats', () => {
+  const dated = matches.map((m,i)=>({ ...m, id:String(i), date:`2026-12-${10-i}T20:00:00Z`,
+    competitionName:'League', kind:'league', opponent:'Opponent '+i }));
+  const profile = seasonProfile(dated);
+  assert.equal(profile.goalDifference, 3);
+  assert.equal(profile.unbeatenStreak, 3);
+  assert.equal(profile.biggestWin.score, '2-0');
+  const prev = previousMatches(dated);
+  assert.equal(prev.length, 3);
+  assert.equal(prev[0].result, 'W');
+  assert.equal(prev[0].halfTime, '1-0');
+  assert.equal(prev[0].possession, 60);
+});
+test('freshness TTL is hourly analysis with five minute manual cooldown', () => {
+  assert.equal(TTL.analysis, 3600e3);
+  assert.equal(TTL.schedule, 3600e3);
+  assert.equal(REFRESH_COOLDOWN_MS, 5*60e3);
 });

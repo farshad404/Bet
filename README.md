@@ -29,12 +29,17 @@ attack/defence, form, goals/BTTS/Over/clean sheets, first/second-half
 goals, possession/shots when the provider supplies them, style labels and
 radar, competition splits, matchup edges, transparent Poisson
 probabilities with sample warnings, and saved signals that can create a
-Method Lab method.
+Method Lab method. Each team also gets an overall season profile for the
+selected scope (plus all competitions when a narrower scope is chosen),
+previous 10-15 matches with per-match provider stats when supplied, and a
+freshness panel showing source, last update in Europe/Helsinki, cache age
+and next automatic refresh. REFRESH DATA manually bypasses the
+schedule/analysis cache with a five-minute cooldown.
 
 Backend: `backend/` is a dependency-free Node service deployed as the
 `kdb-team-lab-api` container on the same VPS. Caddy routes same-origin
 `/api/team-lab/*` to it. It caches aggressively (catalog 24h, schedules
-and analysis 6h, match stats 7d), rate-limits clients and provider calls,
+and analysis 1h, finished-match stats 7d), rate-limits clients and provider calls,
 validates ids/scopes, and only calls fixed provider hosts.
 
 Data sources:

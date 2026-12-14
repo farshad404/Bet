@@ -700,3 +700,22 @@ a{color:#ffd400}
   .tl-edge{flex-direction:column;gap:3px}.tl-edge span{text-align:left}
   .tl-actions .btn{width:100%}
 }
+
+/* Team Lab freshness, season profiles, previous matches */
+.tl-fresh-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.tl-fresh-grid>div,.tl-profile-grid>div{background:rgba(4,22,61,.45);border:2px solid rgba(127,178,255,.35);padding:11px;min-width:0}
+[data-theme="light"] .tl-fresh-grid>div,[data-theme="light"] .tl-profile-grid>div{background:rgba(255,255,255,.65)}
+.tl-fresh-grid span,.tl-profile-grid span{display:block;color:var(--text-secondary);font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:1px}
+.tl-fresh-grid strong,.tl-profile-grid strong{display:block;color:#ffd400;font-size:17px;overflow-wrap:anywhere}
+[data-theme="light"] .tl-fresh-grid strong,[data-theme="light"] .tl-profile-grid strong{color:#0d3380}
+.tl-fresh-grid small{display:block;color:var(--text-secondary);margin-top:4px;line-height:1.35}
+.tl-profile-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:9px;margin-bottom:10px}
+.tl-previous summary{cursor:pointer;font-family:var(--font-display);font-size:13px;line-height:1.6;color:#ffd400;text-shadow:2px 2px 0 #000;margin-bottom:12px}
+[data-theme="light"] .tl-previous summary{color:#0d3380;text-shadow:2px 2px 0 rgba(255,212,0,.8)}
+.tl-previous-table{min-width:980px}
+.tl-result-w{color:#37d67a}.tl-result-d{color:#ffd400}.tl-result-l{color:#ff6b6b}
+@media(max-width:820px){
+  .tl-fresh-grid,.tl-profile-grid{grid-template-columns:1fr}
+  .tl-previous-table{min-width:860px}
+  .tl-previous summary{font-size:11px}
+}
