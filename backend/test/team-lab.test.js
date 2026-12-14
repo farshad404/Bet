@@ -46,8 +46,8 @@ test('season profile and previous matches expose streaks/extremes/stats', () => 
   assert.equal(prev[0].halfTime, '1-0');
   assert.equal(prev[0].possession, 60);
 });
-test('freshness TTL is hourly analysis with five minute manual cooldown', () => {
-  assert.equal(TTL.analysis, 3600e3);
-  assert.equal(TTL.schedule, 3600e3);
+test('freshness TTL is six-hour analysis with five minute manual cooldown', () => {
+  assert.equal(TTL.analysis, 6*3600e3);
+  assert.equal(TTL.schedule, 6*3600e3);
   assert.equal(REFRESH_COOLDOWN_MS, 5*60e3);
 });

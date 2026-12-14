@@ -30,7 +30,7 @@ function controls(){
     +'<div class="tl-actions"><button class="btn btn-primary quick-add-btn" onclick="TeamLab.analyze()" '+(state.loading?'disabled':'')+'>'
     +(state.loading?'⏳ Analyzing…':'▶ Analyze Matchup')+'</button>'
     +'<span class="text-secondary" id="tlStatus">'+(state.teams.length?state.teams.length+' teams loaded':'Loading team catalog…')+'</span></div>'
-    +'<div class="tl-source-note">Source: ESPN public fallback via KDB backend cache. Analysis/schedules refresh hourly (not live); use REFRESH DATA after a result for a manual update (5-minute cooldown). xG appears only when API-Football supplies it; unavailable metrics show —.</div>'
+    +'<div class="tl-source-note">Source: ESPN public fallback via KDB backend cache. Analysis/schedules refresh every 6 hours (not live); use REFRESH DATA after a result for a manual update (5-minute cooldown). xG appears only when API-Football supplies it; unavailable metrics show —.</div>'
     +'</div>';
 }
 function render(){
@@ -95,7 +95,7 @@ function freshnessHtml(r){
     +'<div class="tl-fresh-grid">'
     +'<div><span>Source</span><strong>ESPN public fallback</strong><small>'+esc(f.source||r.source.primary)+'</small></div>'
     +'<div><span>Last updated</span><strong>'+esc(helsinkiTime(f.lastUpdatedAt||r.generatedAt))+'</strong><small>'+esc(ageText(f.cacheAgeSeconds))+(r.cached?' · served from cache':' · freshly fetched')+'</small></div>'
-    +'<div><span>Next automatic refresh</span><strong>'+esc(helsinkiTime(f.nextRefreshAt))+'</strong><small>Hourly analysis/schedule cache · not live</small></div>'
+    +'<div><span>Next automatic refresh</span><strong>'+esc(helsinkiTime(f.nextRefreshAt))+'</strong><small>6-hour analysis/schedule cache · not live</small></div>'
     +'</div><div class="tl-actions"><button class="btn btn-primary" onclick="TeamLab.refresh()" '+(state.refreshing?'disabled':'')+'>'
     +(state.refreshing?'⏳ Refreshing…':'↻ REFRESH DATA')+'</button>'
     +'<span class="text-secondary">Manual refresh bypasses schedule/analysis cache; 5-minute cooldown. Finished-match stats stay cached up to 7 days.</span></div></div>';

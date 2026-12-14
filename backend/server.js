@@ -41,7 +41,7 @@ const CUPS = {
 };
 const COMP_BY_CODE = Object.fromEntries([...COMPETITIONS, ...Object.values(CUPS)].map(c => [c.code, c]));
 const SCOPES = new Set(['all','league','ucl','europe','cup']);
-const TTL = { catalog:24*3600e3, schedule:3600e3, analysis:3600e3, summary:7*24*3600e3 };
+const TTL = { catalog:24*3600e3, schedule:6*3600e3, analysis:6*3600e3, summary:7*24*3600e3 };
 const REFRESH_COOLDOWN_MS = 5*60e3;
 
 fs.mkdirSync(CACHE_DIR, { recursive:true });
@@ -524,7 +524,7 @@ const server=http.createServer(async (req,res)=>{
         const home=await analyzeTeam(homeTeam,scope,force);
         const away=await analyzeTeam(awayTeam,scope,force);
         return {generatedAt:new Date().toISOString(),season:seasonYear(),scope,
-          source:{primary:'ESPN public endpoints via KDB backend cache (not a live feed; schedules and analysis refresh hourly, finished-match stats cached 7 days)',
+          source:{primary:'ESPN public endpoints via KDB backend cache (not a live feed; schedules and analysis refresh every 6 hours, finished-match stats cached 7 days)',
             apiFootball:API_FOOTBALL_KEY?'configured for xG enrichment when provider returns it':'not configured — xG unavailable',
             footballData:FOOTBALL_DATA_KEY?'configured':'not configured',
             limits:'Major leagues + UEFA competitions catalog; no injuries/lineups in fallback; xG only from API-Football when supplied.'},
