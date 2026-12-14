@@ -31,7 +31,7 @@ radar, competition splits, matchup edges, transparent Poisson
 probabilities with sample warnings, and saved signals that can create a
 Method Lab method. Each team also gets an overall season profile for the
 selected scope (plus all competitions when a narrower scope is chosen),
-previous 10-15 matches with per-match provider stats when supplied, and a
+previous 15 matches with per-match provider stats when supplied. Each previous match expands on tap to fetch full match details: venue/city, attendance and referee when supplied, goals/assists, cards, substitutions, lineups/formations/bench, both-team stats, and xG only when API-Football supplies it; unavailable fields are labelled. Finished-match details are cached for seven days. It also has a
 freshness panel showing source, last update in Europe/Helsinki, cache age
 and next automatic refresh. REFRESH DATA manually bypasses the
 schedule/analysis cache with a five-minute cooldown.
@@ -45,8 +45,7 @@ validates ids/scopes, and only calls fixed provider hosts.
 Data sources:
 
 - ESPN public endpoints are the no-key fallback for the supported major
-  leagues and UEFA competitions. Injuries/lineups are not in this
-  fallback, and xG is shown as unavailable rather than estimated.
+  leagues and UEFA competitions. Injuries are not in this fallback; match lineups are shown when ESPN supplies them, and xG is shown as unavailable rather than estimated.
 - API-Football is the primary enrichment adapter when
   `API_FOOTBALL_KEY` is set in the server-only `backend/.env`
   (`chmod 600`, never committed). It is used for xG only when the

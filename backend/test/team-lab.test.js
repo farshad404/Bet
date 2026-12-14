@@ -51,3 +51,30 @@ test('freshness TTL is six-hour analysis with five minute manual cooldown', () =
   assert.equal(TTL.schedule, 6*3600e3);
   assert.equal(REFRESH_COOLDOWN_MS, 5*60e3);
 });
+test('match detail normalizes venue/events/lineups/stats and labels unavailable', () => {
+  const { normalizeMatchDetail } = require('../server');
+  const d = normalizeMatchDetail({
+    gameInfo:{venue:{fullName:'Stadium',address:{city:'London',country:'England'}},attendance:12345},
+    header:{competitions:[{date:'2026-12-13T14:00Z',status:{type:{description:'Full Time'}},competitors:[
+      {homeAway:'home',score:{value:2},linescores:[{value:1}],team:{id:'1',displayName:'Home'}},
+      {homeAway:'away',score:{value:1},linescores:[{value:0}],team:{id:'2',displayName:'Away'}}]}]},
+    boxscore:{teams:[{team:{id:'1'},statistics:[{name:'possessionPct',displayValue:'60'},{name:'passPct',displayValue:'0.9'}]},
+      {team:{id:'2'},statistics:[{name:'possessionPct',displayValue:'40'}]}]},
+    keyEvents:[
+      {id:'a',scoringPlay:true,type:{type:'goal',text:'Goal'},clock:{displayValue:"10'"},team:{id:'1',displayName:'Home'},participants:[{athlete:{displayName:'Scorer'}},{athlete:{displayName:'Creator'}}],text:'Goal text'},
+      {id:'b',type:{type:'yellow-card',text:'Yellow Card'},clock:{displayValue:"20'"},team:{id:'2',displayName:'Away'},participants:[{athlete:{displayName:'Booked'}}]},
+      {id:'c',type:{type:'substitution',text:'Substitution'},clock:{displayValue:"70'"},team:{id:'1',displayName:'Home'},participants:[{athlete:{displayName:'In'}},{athlete:{displayName:'Out'}}]}],
+    rosters:[{homeAway:'home',formation:'4-3-3',team:{id:'1',displayName:'Home'},roster:[
+      {starter:true,jersey:'1',athlete:{displayName:'Keeper'},position:{abbreviation:'G'}},
+      {starter:false,subbedIn:true,jersey:'9',athlete:{displayName:'Sub'},position:{abbreviation:'F'}}]}]
+  },'eng.1','999');
+  assert.equal(d.venue,'Stadium');
+  assert.equal(d.attendance,12345);
+  assert.equal(d.goals[0].assist,'Creator');
+  assert.equal(d.cards[0].player,'Booked');
+  assert.equal(d.substitutions[0].playerIn,'In');
+  assert.equal(d.lineups[0].formation,'4-3-3');
+  assert.equal(d.stats.find(s=>s.key==='passAccuracy' || s.key==='passPct').values[0],90);
+  assert.match(d.unavailable.referee,/unavailable/);
+  assert.deepEqual(d.stats.find(s=>s.key==='xg').values,[null,null]);
+});

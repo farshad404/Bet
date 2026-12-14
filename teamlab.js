@@ -1,7 +1,7 @@
 /* KDB Team Lab — backend-powered team analysis (/api/team-lab/*). */
 (function(){
 'use strict';
-var state={home:null,away:null,scope:'all',result:null,loading:false,refreshing:false,teams:[]};
+var state={home:null,away:null,scope:'all',result:null,loading:false,refreshing:false,teams:[],matchOpen:{},matchDetails:{},matchLoading:{},matchErrors:{}};
 function esc(s){return typeof escHtml==='function'?escHtml(String(s==null?'':s)):String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
 function fmt(v,suffix){return v==null||v===''?'—':v+(suffix||'');}
 function snapshots(){if(!Array.isArray(db.teamLabSnapshots))db.teamLabSnapshots=[];return db.teamLabSnapshots;}
@@ -170,18 +170,75 @@ function profilePanel(t,label,profile){
     +'<div class="tl-profile-grid">'+rows.map(function(x){return '<div><span>'+esc(x[0])+'</span><strong>'+x[1]+'</strong></div>';}).join('')+'</div>'
     +'<div class="text-secondary">Match-stat averages use latest '+fmt(p.statsSample)+' matches with provider stats; results/goals use all '+p.played+' in this profile.</div></div>';
 }
+function matchKey(m){return (m.competitionCode||'')+':'+m.id;}
+function eventList(title,rows,renderRow){
+  return '<div class="tl-match-section"><h4>'+esc(title)+'</h4>'
+    +(rows&&rows.length?rows.map(renderRow).join(''):'<div class="text-secondary">Unavailable / none supplied by provider.</div>')+'</div>';
+}
+function matchDetailHtml(m){
+  var key=matchKey(m),d=state.matchDetails[key];
+  if(state.matchLoading[key])return '<div class="tl-match-detail"><div class="text-secondary">⏳ Loading match details…</div></div>';
+  if(state.matchErrors[key])return '<div class="tl-match-detail"><div class="tl-warning">⚠️ '+esc(state.matchErrors[key])+'</div></div>';
+  if(!d)return '<div class="tl-match-detail"><div class="text-secondary">Open to load match details.</div></div>';
+  var home=d.teams[0]||{},away=d.teams[1]||{};
+  var info=[
+    ['Competition',d.competition],['Date',helsinkiTime(d.date)],['Status',d.status],
+    ['Venue',d.venue],['City / Country',[d.city,d.country].filter(Boolean).join(', ')],
+    ['Attendance',d.attendance==null?null:Number(d.attendance).toLocaleString()],
+    ['Referee',d.referee],['Half-time',(home.halfTimeScore==null||away.halfTimeScore==null)?null:home.halfTimeScore+'-'+away.halfTimeScore],
+    ['Full-time',(home.score==null||away.score==null)?null:home.score+'-'+away.score]
+  ];
+  var stats=(d.stats||[]).map(function(x){
+    return '<tr><td>'+fmt(x.values[0],x.suffix)+'</td><th>'+esc(x.label)+'</th><td>'+fmt(x.values[1],x.suffix)+'</td></tr>';
+  }).join('');
+  var lineups=(d.lineups||[]).map(function(l){
+    function player(x){return '<li><span>'+esc(x.jersey||'—')+'</span> '+esc(x.name)+' <small>'+esc(x.position||'')+(x.subbedOut?' · subbed out':'')+(x.subbedIn?' · subbed in':'')+'</small></li>';}
+    return '<div class="tl-lineup"><h4>'+esc(l.team)+(l.formation?' · '+esc(l.formation):' · formation unavailable')+'</h4>'
+      +'<strong>Starters</strong><ul>'+(l.starters.length?l.starters.map(player).join(''):'<li>Unavailable</li>')+'</ul>'
+      +'<strong>Bench</strong><ul>'+(l.bench.length?l.bench.map(player).join(''):'<li>Unavailable</li>')+'</ul></div>';
+  }).join('');
+  return '<div class="tl-match-detail">'
+    +'<div class="tl-match-title">'+esc(home.name||'Home')+' '+fmt(home.score)+' – '+fmt(away.score)+' '+esc(away.name||'Away')+'</div>'
+    +'<div class="tl-profile-grid">'+info.map(function(x){return '<div><span>'+esc(x[0])+'</span><strong>'+fmt(x[1])+'</strong></div>';}).join('')+'</div>'
+    +'<div class="tl-match-grid">'
+    +eventList('⚽ Goals',d.goals,function(e){return '<div class="tl-match-event"><strong>'+esc(e.minute||'—')+'</strong><span>'+esc(e.player||'Unknown')+' · '+esc(e.team||'')+(e.assist?' · assist '+esc(e.assist):'')+'<small>'+esc(e.label||'')+'</small></span></div>';})
+    +eventList('🟨 Cards',d.cards,function(e){return '<div class="tl-match-event"><strong>'+esc(e.minute||'—')+'</strong><span>'+esc(e.player||'Unknown')+' · '+esc(e.team||'')+'<small>'+esc(e.label||'')+'</small></span></div>';})
+    +eventList('🔁 Substitutions',d.substitutions,function(e){return '<div class="tl-match-event"><strong>'+esc(e.minute||'—')+'</strong><span>'+esc(e.playerIn||'Unknown')+' on · '+esc(e.playerOut||'Unknown')+' off<small>'+esc(e.team||'')+'</small></span></div>';})
+    +'</div>'
+    +'<div class="tl-match-section"><h4>📊 Team Stats</h4><div class="table-wrap"><table class="hist-table tl-table tl-match-stats"><thead><tr><th>'+esc(home.name||'Home')+'</th><th>Metric</th><th>'+esc(away.name||'Away')+'</th></tr></thead><tbody>'
+    +(stats||'<tr><td colspan="3">Unavailable from provider.</td></tr>')+'</tbody></table></div></div>'
+    +'<div class="tl-match-section"><h4>👥 Lineups / Formations / Bench</h4>'
+    +(lineups?'<div class="tl-lineup-grid">'+lineups+'</div>':'<div class="text-secondary">Lineups unavailable from provider.</div>')+'</div>'
+    +'<div class="text-secondary">'+esc(d.source||'')+(d.cached?' · cached':'')+' · Finished-match detail cache: 7 days. — / unavailable means provider did not supply it.</div>'
+    +'</div>';
+}
 function previousHtml(t){
   var rows=t.previousMatches||[];
   var body=rows.map(function(m){
-    return '<tr><td>'+esc(helsinkiTime(m.date).replace(' Europe/Helsinki',''))+'</td><td>'+esc(m.competition)+'</td>'
+    var key=matchKey(m),open=!!state.matchOpen[key];
+    var row='<tr class="tl-match-row"><td>'+esc(helsinkiTime(m.date).replace(' Europe/Helsinki',''))+'</td><td>'+esc(m.competition)+'</td>'
       +'<td>'+(m.home?'H':'A')+' vs '+esc(m.opponent)+'</td><td><strong class="tl-result-'+esc(m.result.toLowerCase())+'">'+esc(m.result)+' '+esc(m.score)+'</strong></td>'
       +'<td>'+fmt(m.halfTime)+'</td><td>'+fmt(m.possession,'%')+'</td><td>'+fmt(m.shots)+' / '+fmt(m.shotsOnTarget)+'</td>'
-      +'<td>'+fmt(m.corners)+'</td><td>'+fmt(m.fouls)+'</td><td>'+fmt(m.passAccuracy,'%')+'</td><td>'+fmt(m.xg)+' / '+fmt(m.xga)+'</td></tr>';
+      +'<td>'+fmt(m.corners)+'</td><td>'+fmt(m.fouls)+'</td><td>'+fmt(m.passAccuracy,'%')+'</td><td>'+fmt(m.xg)+' / '+fmt(m.xga)+'</td>'
+      +'<td><button type="button" class="btn btn-secondary tl-match-toggle" aria-expanded="'+open+'" onclick="TeamLab.toggleMatch(\''+esc(m.competitionCode||'')+'\',\''+esc(m.id)+'\')">'+(open?'▲ Hide':'▼ Details')+'</button></td></tr>';
+    if(open)row+='<tr class="tl-match-detail-row"><td colspan="12">'+matchDetailHtml(m)+'</td></tr>';
+    return row;
   }).join('');
   return '<details class="card tl-panel tl-previous" open><summary>🗓️ '+esc(t.team.name)+' — Previous '+rows.length+' Matches</summary>'
-    +'<div class="table-wrap"><table class="hist-table tl-table tl-previous-table"><thead><tr><th>Date</th><th>Competition</th><th>Opponent</th><th>Result</th><th>HT</th><th>Poss.</th><th>Shots/OT</th><th>Corn.</th><th>Fouls</th><th>Pass</th><th>xG/xGA</th></tr></thead><tbody>'
-    +(body||'<tr><td colspan="11">No finished matches in this scope.</td></tr>')+'</tbody></table></div>'
+    +'<div class="text-secondary tl-previous-hint">Tap Details on any match for venue, goals, cards, substitutions, lineups and both-team stats.</div>'
+    +'<div class="table-wrap"><table class="hist-table tl-table tl-previous-table"><thead><tr><th>Date</th><th>Competition</th><th>Opponent</th><th>Result</th><th>HT</th><th>Poss.</th><th>Shots/OT</th><th>Corn.</th><th>Fouls</th><th>Pass</th><th>xG/xGA</th><th>Info</th></tr></thead><tbody>'
+    +(body||'<tr><td colspan="12">No finished matches in this scope.</td></tr>')+'</tbody></table></div>'
     +'<div class="text-secondary">— means the provider did not supply that stat for the match.</div></details>';
+}
+function toggleMatch(competition,eventId){
+  var key=competition+':'+eventId;
+  state.matchOpen[key]=!state.matchOpen[key];
+  render();
+  if(!state.matchOpen[key]||state.matchDetails[key]||state.matchLoading[key])return;
+  state.matchLoading[key]=true;delete state.matchErrors[key];render();
+  api('/api/team-lab/match?competition='+encodeURIComponent(competition)+'&eventId='+encodeURIComponent(eventId))
+    .then(function(j){state.matchDetails[key]=j;state.matchLoading[key]=false;render();})
+    .catch(function(e){state.matchLoading[key]=false;state.matchErrors[key]='Match details unavailable: '+e.message;render();});
 }
 function breakdownHtml(r){
   var kinds=[['league','League'],['ucl','Champions League'],['europe','Europe'],['cup','Cup']];
@@ -261,7 +318,7 @@ function snapshotHtml(){
       return '<div class="tl-edge"><strong>'+esc(new Date(s.at).toLocaleString())+'</strong><span>'+esc(s.text)+'</span></div>';
     }).join('')+'</div>';
 }
-window.TeamLab={render:render,search:search,pick:pick,setScope:setScope,analyze:analyze,refresh:refresh,
+window.TeamLab={render:render,search:search,pick:pick,setScope:setScope,analyze:analyze,refresh:refresh,toggleMatch:toggleMatch,
   saveSnapshot:saveSnapshot,createMethod:createMethod};
 window.renderTeamLab=render;
 })();

@@ -198,6 +198,139 @@ async function espnSummary(compCode, eventId, teamId){
   };
 }
 
+function participantNames(event){
+  return (event?.participants || []).map(x=>x?.athlete?.displayName || x?.athlete?.fullName).filter(Boolean);
+}
+function normalizeMatchDetail(data, compCode, eventId){
+  const headerComp = data?.header?.competitions?.[0] || {};
+  const competitors = headerComp.competitors || [];
+  const teamNameById = {};
+  const teams = competitors.map(c=>{
+    const id=String(c.team?.id || '');
+    const name=c.team?.displayName || c.team?.name || 'Unknown';
+    teamNameById[id]=name;
+    const linescores=(c.linescores || []).map(x=>num(x.value ?? x.displayValue));
+    return { id, name, abbreviation:c.team?.abbreviation || '', logo:c.team?.logo || c.team?.logos?.[0]?.href || '',
+      homeAway:c.homeAway || null, score:num(c.score?.value ?? c.score), winner:c.winner ?? null,
+      halfTimeScore:linescores.length ? linescores[0] : null, linescores };
+  });
+  const statDefs=[
+    ['possessionPct','Possession','%'],['totalShots','Shots',''],['shotsOnTarget','Shots on target',''],
+    ['blockedShots','Blocked shots',''],['wonCorners','Corners',''],['offsides','Offsides',''],
+    ['foulsCommitted','Fouls',''],['yellowCards','Yellow cards',''],['redCards','Red cards',''],
+    ['saves','Saves',''],['totalPasses','Passes',''],['accuratePasses','Accurate passes',''],
+    ['passPct','Pass accuracy','%'],['totalCrosses','Crosses',''],['accurateCrosses','Accurate crosses',''],
+    ['totalLongBalls','Long balls',''],['accurateLongBalls','Accurate long balls',''],
+    ['totalTackles','Tackles',''],['effectiveTackles','Effective tackles',''],
+    ['interceptions','Interceptions',''],['totalClearance','Clearances',''],
+    ['penaltyKickShots','Penalties taken',''],['penaltyKickGoals','Penalty goals','']
+  ];
+  const boxTeams=data?.boxscore?.teams || [];
+  const statsByTeam={};
+  for(const row of boxTeams){
+    const id=String(row.team?.id || '');
+    statsByTeam[id]=Object.fromEntries((row.statistics || []).map(x=>[x.name,num(x.displayValue)]));
+  }
+  const stats=statDefs.map(([key,label,suffix])=>{
+    const values=teams.map(t=>{
+      let v=statsByTeam[t.id]?.[key] ?? null;
+      if(key==='passPct' && v!=null && v<=1) v=round(v*100,1);
+      return v;
+    });
+    return {key,label,suffix,values};
+  }).filter(x=>x.values.some(v=>v!=null));
+  stats.push({key:'xg',label:'Expected goals (xG)',suffix:'',values:teams.map(()=>null)});
+  const events=(data?.keyEvents || []).map(e=>{
+    const type=e?.type?.type || '';
+    const names=participantNames(e);
+    let category=null;
+    if(e.scoringPlay || /goal|penalty---scored/.test(type)) category='goal';
+    else if(/yellow-card|red-card|second-yellow/.test(type)) category='card';
+    else if(type==='substitution') category='substitution';
+    if(!category) return null;
+    return { id:String(e.id || ''), category, type, label:e?.type?.text || category,
+      minute:e?.clock?.displayValue || null, period:num(e?.period?.number),
+      teamId:String(e?.team?.id || ''), team:e?.team?.displayName || teamNameById[String(e?.team?.id || '')] || null,
+      player:names[0] || null, assist:category==='goal' ? (names[1] || null) : null,
+      playerIn:category==='substitution' ? (names[0] || null) : null,
+      playerOut:category==='substitution' ? (names[1] || null) : null,
+      text:e.text || e.shortText || null };
+  }).filter(Boolean);
+  const lineups=(data?.rosters || []).map(r=>{
+    const players=(r.roster || []).map(x=>({
+      name:x?.athlete?.displayName || x?.athlete?.fullName || 'Unknown',
+      jersey:x.jersey || null, position:x?.position?.abbreviation || x?.position?.displayName || null,
+      starter:!!x.starter, subbedIn:!!x.subbedIn, subbedOut:!!x.subbedOut,
+      formationPlace:x.formationPlace || null
+    }));
+    return { teamId:String(r.team?.id || ''), team:r.team?.displayName || teamNameById[String(r.team?.id || '')] || 'Unknown',
+      homeAway:r.homeAway || null, formation:r.formation || null,
+      starters:players.filter(x=>x.starter), bench:players.filter(x=>!x.starter) };
+  });
+  const officials=(data?.gameInfo?.officials || []).map(o=>({
+    name:o.displayName || o.fullName || o.name || null,
+    role:o.position?.displayName || o.position?.name || o.role || null
+  })).filter(o=>o.name);
+  const venue=data?.gameInfo?.venue || {};
+  return {
+    id:String(eventId), competitionCode:compCode,
+    competition:COMP_BY_CODE[compCode]?.name || data?.header?.league?.name || compCode,
+    date:headerComp.date || null, status:headerComp.status?.type?.description || headerComp.status?.type?.name || null,
+    neutralSite:headerComp.neutralSite ?? null,
+    venue:venue.fullName || venue.name || null,
+    city:venue.address?.city || null, country:venue.address?.country || null,
+    attendance:num(data?.gameInfo?.attendance),
+    referee:officials.find(o=>/referee/i.test(o.role || ''))?.name || officials[0]?.name || null,
+    officials, teams, stats, events,
+    goals:events.filter(e=>e.category==='goal'),
+    cards:events.filter(e=>e.category==='card'),
+    substitutions:events.filter(e=>e.category==='substitution'),
+    lineups,
+    unavailable:{
+      referee:officials.length?null:'Referee unavailable from provider',
+      attendance:num(data?.gameInfo?.attendance)==null?'Attendance unavailable from provider':null,
+      lineups:lineups.length?null:'Lineups unavailable from provider',
+      xg:'xG unavailable unless API-Football supplies it'
+    },
+    source:'ESPN public match summary via KDB backend cache'
+  };
+}
+async function apiFootballMatchXg(detail){
+  if(!API_FOOTBALL_KEY || !detail.date || detail.teams.length<2) return detail;
+  try{
+    const date=String(detail.date).slice(0,10);
+    const fixtures=await apiFootball(`/fixtures?date=${encodeURIComponent(date)}`);
+    const wanted=detail.teams.map(t=>normalizeName(t.name));
+    const row=(fixtures?.response || []).find(f=>{
+      const names=[normalizeName(f.teams?.home?.name),normalizeName(f.teams?.away?.name)];
+      return wanted.every(w=>names.some(n=>n===w || n.includes(w) || w.includes(n)));
+    });
+    if(!row) return detail;
+    const stats=await apiFootball(`/fixtures/statistics?fixture=${row.fixture.id}`);
+    const xgStat=detail.stats.find(s=>s.key==='xg');
+    let found=false;
+    detail.teams.forEach((team,i)=>{
+      const apiRow=(stats?.response || []).find(r=>{
+        const n=normalizeName(r.team?.name), w=normalizeName(team.name);
+        return n===w || n.includes(w) || w.includes(n);
+      });
+      const v=num((apiRow?.statistics || []).find(s=>/expected_goals/i.test(s.type))?.value);
+      if(v!=null){ xgStat.values[i]=v; found=true; }
+    });
+    if(found){ detail.unavailable.xg=null; detail.source += ' + API-Football xG'; }
+  }catch(_){ /* keep labelled unavailable */ }
+  return detail;
+}
+async function espnMatchDetail(compCode,eventId){
+  const {value,cached,cachedAt,expiresAt}=await cachedJson(
+    `espn:match-detail:v1:${compCode}:${eventId}:${API_FOOTBALL_KEY?'xg1':'xg0'}`,TTL.summary,async()=>{
+      const data=await fetchJson(`${ESPN_BASE}/${compCode}/summary?event=${encodeURIComponent(eventId)}`);
+      return apiFootballMatchXg(normalizeMatchDetail(data,compCode,eventId));
+    });
+  return {...value,cached,cachedAt:new Date(cachedAt).toISOString(),expiresAt:new Date(expiresAt).toISOString(),
+    cacheTtlSeconds:TTL.summary/1000};
+}
+
 /* Optional provider adapters. Keys stay in server env only. */
 async function apiFootball(pathname){
   if (!API_FOOTBALL_KEY) return null;
@@ -338,7 +471,7 @@ function previousMatches(matches){
   return matches.slice(0,15).map(m=>{
     const s=m.stats || {};
     const htFor=s.firstHalfFor ?? null, htAgainst=s.firstHalfAgainst ?? null;
-    return { id:m.id, date:m.date, competition:m.competitionName, kind:m.kind, home:m.home,
+    return { id:m.id, date:m.date, competition:m.competitionName, competitionCode:m.competition, kind:m.kind, home:m.home,
       opponent:m.opponent, gf:m.gf, ga:m.ga, score:`${m.gf}-${m.ga}`,
       result:m.gf>m.ga?'W':m.gf===m.ga?'D':'L',
       halfTime:htFor==null||htAgainst==null?null:`${htFor}-${htAgainst}`,
@@ -502,6 +635,14 @@ const server=http.createServer(async (req,res)=>{
       const rows=catalog.filter(t=>!q||normalizeName(`${t.name} ${t.shortName} ${t.abbreviation}`).includes(q)).slice(0,40);
       return send(res,200,{teams:rows,source:'ESPN public catalog (cached 24h)',season:seasonYear()});
     }
+
+    if(url.pathname==='/api/team-lab/match'){
+      const competition=String(url.searchParams.get('competition')||'');
+      const eventId=String(url.searchParams.get('eventId')||'');
+      if(!COMP_BY_CODE[competition]) return send(res,400,{error:'unsupported competition'});
+      if(!/^\d{1,16}$/.test(eventId)) return send(res,400,{error:'eventId must be numeric'});
+      return send(res,200,await espnMatchDetail(competition,eventId));
+    }
     if(url.pathname==='/api/team-lab/analyze'){
       const homeId=String(url.searchParams.get('homeId')||'');
       const awayId=String(url.searchParams.get('awayId')||'');
@@ -519,7 +660,7 @@ const server=http.createServer(async (req,res)=>{
       const cooldownRemainingMs = Math.max(0, REFRESH_COOLDOWN_MS - (now - lastRefresh));
       const force = forceRequested && cooldownRemainingMs === 0;
       if (force) refreshCooldown.set(cooldownKey, now);
-      const cacheKey=`analyze:v2:${homeId}:${awayId}:${scope}:${seasonYear()}:${API_FOOTBALL_KEY?'xg1':'xg0'}`;
+      const cacheKey=`analyze:v3:${homeId}:${awayId}:${scope}:${seasonYear()}:${API_FOOTBALL_KEY?'xg1':'xg0'}`;
       const {value,cached,cachedAt,expiresAt}=await cachedJson(cacheKey,TTL.analysis,async()=>{
         const home=await analyzeTeam(homeTeam,scope,force);
         const away=await analyzeTeam(awayTeam,scope,force);
@@ -548,4 +689,4 @@ const server=http.createServer(async (req,res)=>{
   }
 });
 if(require.main===module) server.listen(PORT,'0.0.0.0',()=>console.log(`KDB Team Lab API on ${PORT}`));
-module.exports={server,aggregate,seasonProfile,previousMatches,probabilities,styleProfile,seasonYear,COMPETITIONS,TTL,REFRESH_COOLDOWN_MS};
+module.exports={server,aggregate,seasonProfile,previousMatches,normalizeMatchDetail,probabilities,styleProfile,seasonYear,COMPETITIONS,TTL,REFRESH_COOLDOWN_MS};
