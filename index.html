@@ -14,7 +14,7 @@
 
   <!-- Application Styles: bundle.min.css built by tools/build-css.py from
        style.css + auth.css + seasons.css + we3.css (sources kept readable) -->
-  <link rel="stylesheet" href="bundle.min.css?v=4aafc787"/>
+  <link rel="stylesheet" href="bundle.min.css?v=d06ac81e"/>
 </head>
 <!-- PART 1 — start gated (auth-locked); init() unlocks for a valid session -->
 <body class="auth-locked">
@@ -63,6 +63,7 @@
       <div class="flex gap-8 flex-wrap" id="seasonBadges"></div>
       <div class="flex gap-8">
         <button class="btn btn-primary creator-only quick-add-btn" onclick="openAddMatchModal()">▶ + Add Match</button>
+        <button class="btn btn-secondary creator-only quick-add-btn" onclick="FixtureImport.open()">⇩ IMPORT FROM API</button>
         <button class="btn btn-secondary creator-only quick-add-btn" onclick="openQuickAddSeason()">+ Add Season</button>
         <button class="btn btn-sm btn-secondary creator-only" onclick="SeasonAccess.openSeasonManager()">⚙️ Seasons</button>
       </div>
@@ -98,7 +99,10 @@
           <option value="">All Seasons</option>
         </select>
       </div>
-      <button class="btn btn-primary creator-only quick-add-btn" onclick="openAddMatchModal()">▶ + Add Match</button>
+      <div class="flex gap-8 flex-wrap">
+        <button class="btn btn-primary creator-only quick-add-btn" onclick="openAddMatchModal()">▶ + Add Match</button>
+        <button class="btn btn-secondary creator-only quick-add-btn" onclick="FixtureImport.open()">⇩ IMPORT FROM API</button>
+      </div>
     </div>
     <div class="matches-grid" id="matchesGrid"></div>
   </div>
@@ -257,6 +261,13 @@
     </div>
     <div class="modal-body">
       <div class="quick-add-hint">Quick add: only the two team names are required — date and odds are pre-filled, season is optional.</div>
+      <button type="button" class="btn btn-secondary fixture-import-open" onclick="FixtureImport.open()">⇩ IMPORT FROM API</button>
+      <div class="fixture-import-note" id="fixtureImportNote" style="display:none"></div>
+      <input type="hidden" id="providerFixtureId"><input type="hidden" id="providerName">
+      <input type="hidden" id="providerCompetitionCode"><input type="hidden" id="providerHomeTeamId">
+      <input type="hidden" id="providerAwayTeamId"><input type="hidden" id="providerHomeLogo">
+      <input type="hidden" id="providerAwayLogo"><input type="hidden" id="providerVenue">
+      <input type="hidden" id="providerOddsSource">
       <input type="hidden" id="editMatchId">
       <div class="form-row">
         <div class="form-group">
@@ -370,6 +381,34 @@
       <button class="btn btn-secondary" onclick="closeModal('addMatchModal')">Cancel</button>
       <button class="btn btn-primary" onclick="saveMatch()">💾 Save Match</button>
     </div>
+  </div>
+</div>
+
+
+<!-- API Fixture Import Modal -->
+<div class="modal-overlay" id="fixtureImportModal">
+  <div class="modal modal-lg fixture-import-modal">
+    <div class="modal-header">
+      <div class="modal-title">⇩ IMPORT FROM API</div>
+      <button class="modal-close" onclick="closeModal('fixtureImportModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="fixture-filter-grid">
+        <div class="form-group"><label class="form-label">Competition</label>
+          <select class="form-control" id="fixtureCompetition" onchange="FixtureImport.load()"></select></div>
+        <div class="form-group"><label class="form-label">Next</label>
+          <select class="form-control" id="fixtureDays" onchange="FixtureImport.load()">
+            <option value="7">7 days</option><option value="14" selected>14 days</option>
+          </select></div>
+        <div class="form-group"><label class="form-label">Start date (optional)</label>
+          <input type="date" class="form-control" id="fixtureDateFrom" onchange="FixtureImport.load()"></div>
+        <div class="form-group"><label class="form-label">Search team</label>
+          <input type="search" class="form-control" id="fixtureSearch" placeholder="Arsenal, Real Madrid…" oninput="FixtureImport.search(this.value)"></div>
+      </div>
+      <div class="fixture-source" id="fixtureSource">Loading fixtures…</div>
+      <div class="fixture-list" id="fixtureList"></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('fixtureImportModal')">Close</button></div>
   </div>
 </div>
 
@@ -730,7 +769,7 @@
   <button data-page="users" onclick="showPage('users')">👤<span>Users</span></button>
 </nav>
 <!-- Application Script -->
-<script defer src="app.js?v=ea19e3f6"></script>
+<script defer src="app.js?v=4057464b"></script>
 <!-- PART 1 — Authentication / Roles / Privacy logic (loads after app.js) -->
 <script defer src="auth.js?v=7cc06b06"></script>
 <!-- Real-world clock (Asia/Tehran) — loads before seasons.js -->
@@ -739,5 +778,6 @@
 <script defer src="seasons.js?v=51501e43"></script>
 <script defer src="methodlab.js?v=74e8f9a8"></script>
 <script defer src="teamlab.js?v=20261214-match-details"></script>
+<script defer src="fixtureimport.js?v=ee625baf"></script>
 </body>
 </html>

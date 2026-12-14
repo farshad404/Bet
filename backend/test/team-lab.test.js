@@ -78,3 +78,33 @@ test('match detail normalizes venue/events/lineups/stats and labels unavailable'
   assert.match(d.unavailable.referee,/unavailable/);
   assert.deepEqual(d.stats.find(s=>s.key==='xg').values,[null,null]);
 });
+
+test('fixture import normalizes ESPN/API providers and labelled odds', () => {
+  const { normalizeEspnFixture, normalizeApiFootballFixture, normalizeFootballDataFixture,
+    parseApiFootballOdds, fixtureCompetitions } = require('../server');
+  const espn = normalizeEspnFixture({id:'401',date:'2026-12-19T15:00Z',competitions:[{
+    venue:{fullName:'Stadium',address:{city:'London',country:'England'}},
+    status:{type:{name:'STATUS_SCHEDULED',state:'pre',description:'Scheduled'}},
+    competitors:[
+      {homeAway:'home',score:'0',team:{id:'1',displayName:'Arsenal',logo:'a.png'}},
+      {homeAway:'away',score:'0',team:{id:'2',displayName:'Chelsea',logo:'c.png'}}]}]},'eng.1');
+  assert.equal(espn.providerFixtureId,'espn:eng.1:401');
+  assert.equal(espn.home.name,'Arsenal');
+  assert.equal(espn.odds,null);
+  const api = normalizeApiFootballFixture({fixture:{id:99,date:'2026-12-20T18:00:00Z',venue:{name:'Arena',city:'Madrid'},status:{short:'NS',long:'Not Started'}},
+    league:{name:'La Liga',country:'Spain'},teams:{home:{id:10,name:'Real Madrid',logo:'r.png'},away:{id:11,name:'Sevilla',logo:'s.png'}},goals:{home:null,away:null}},'esp.1');
+  assert.equal(api.providerFixtureId,'api-football:esp.1:99');
+  const fd = normalizeFootballDataFixture({id:77,utcDate:'2026-12-20T18:00:00Z',status:'TIMED',
+    competition:{name:'Premier League'},homeTeam:{id:1,name:'Arsenal',crest:'a.png'},awayTeam:{id:2,name:'Chelsea',crest:'c.png'},
+    odds:{homeWin:2.1,draw:3.4,awayWin:3.2}},'eng.1');
+  assert.equal(fd.odds.home,2.1);
+  assert.match(fd.oddsSource,/football-data/);
+  const parsed = parseApiFootballOdds({response:[{bookmakers:[{name:'Book',bets:[
+    {name:'Match Winner',values:[{value:'Home',odd:'2.00'},{value:'Draw',odd:'3.30'},{value:'Away',odd:'3.60'}]},
+    {name:'Goals Over/Under',values:[{value:'Over 2.5',odd:'1.90'},{value:'Under 2.5',odd:'1.90'}]},
+    {name:'Both Teams Score',values:[{value:'Yes',odd:'1.80'},{value:'No',odd:'1.95'}]}]}]}]});
+  assert.equal(parsed.odds.home,2);
+  assert.match(parsed.source,/API-Football/);
+  assert.ok(fixtureCompetitions('','ucl').every(c=>c.kind==='ucl'));
+  assert.equal(fixtureCompetitions('eng.1','all')[0].code,'eng.1');
+});

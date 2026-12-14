@@ -41,7 +41,7 @@ const CUPS = {
 };
 const COMP_BY_CODE = Object.fromEntries([...COMPETITIONS, ...Object.values(CUPS)].map(c => [c.code, c]));
 const SCOPES = new Set(['all','league','ucl','europe','cup']);
-const TTL = { catalog:24*3600e3, schedule:6*3600e3, analysis:6*3600e3, summary:7*24*3600e3 };
+const TTL = { catalog:24*3600e3, schedule:6*3600e3, analysis:6*3600e3, fixtures:6*3600e3, summary:7*24*3600e3 };
 const REFRESH_COOLDOWN_MS = 5*60e3;
 
 fs.mkdirSync(CACHE_DIR, { recursive:true });
@@ -332,10 +332,16 @@ async function espnMatchDetail(compCode,eventId){
 }
 
 /* Optional provider adapters. Keys stay in server env only. */
-async function apiFootball(pathname){
+async function apiFootball(pathname, ttlMs = 24*3600e3){
   if (!API_FOOTBALL_KEY) return null;
-  const { value } = await cachedJson(`apifootball:${pathname}`, 24*3600e3, () =>
+  const { value } = await cachedJson(`apifootball:${pathname}`, ttlMs, () =>
     fetchJson(`${API_FOOTBALL_BASE}${pathname}`, { 'x-apisports-key':API_FOOTBALL_KEY }));
+  return value;
+}
+async function footballData(pathname, ttlMs = TTL.fixtures){
+  if (!FOOTBALL_DATA_KEY) return null;
+  const { value } = await cachedJson(`footballdata:${pathname}`, ttlMs, () =>
+    fetchJson(`${FOOTBALL_DATA_BASE}${pathname}`, { 'X-Auth-Token':FOOTBALL_DATA_KEY }));
   return value;
 }
 async function apiFootballXg(teamName){
@@ -368,6 +374,196 @@ async function footballDataStatus(){
       fetchJson(`${FOOTBALL_DATA_BASE}/competitions`, { 'X-Auth-Token':FOOTBALL_DATA_KEY }));
     return { configured:true, competitions:value?.competitions?.length || 0 };
   } catch (e) { return { configured:true, error:e.message }; }
+}
+
+
+/* Fixture import for Add Match. ESPN month scoreboards are the no-key source;
+   keyed providers are used for a single mapped competition when configured. */
+const API_FOOTBALL_LEAGUES = {
+  'eng.1':39,'esp.1':140,'ger.1':78,'ita.1':135,'fra.1':61,'ned.1':88,'por.1':94,
+  'eng.2':40,'sco.1':179,'tur.1':203,'uefa.champions':2,'uefa.europa':3,
+  'uefa.europa.conf':848,'eng.fa':45,'esp.copa_del_rey':143,'ger.dfb_pokal':81,
+  'ita.coppa_italia':137,'fra.coupe_de_france':66,
+};
+const FOOTBALL_DATA_CODES = {
+  'eng.1':'PL','esp.1':'PD','ger.1':'BL1','ita.1':'SA','fra.1':'FL1',
+  'ned.1':'DED','por.1':'PPL','eng.2':'ELC','uefa.champions':'CL',
+};
+function fixtureCompetitions(competition, scope){
+  if (competition && COMP_BY_CODE[competition]) return [COMP_BY_CODE[competition]];
+  const all=[...COMPETITIONS,...Object.values(CUPS)];
+  if(scope==='league') return all.filter(c=>c.kind==='league');
+  if(scope==='ucl') return all.filter(c=>c.kind==='ucl');
+  if(scope==='europe') return all.filter(c=>['ucl','europe'].includes(c.kind));
+  if(scope==='cup') return all.filter(c=>c.kind==='cup');
+  return all;
+}
+function fixtureTeam(row){
+  const t=row?.team || row || {};
+  return { id:String(t.id ?? ''), name:t.displayName || t.name || 'Unknown',
+    shortName:t.shortDisplayName || t.shortName || t.name || t.displayName || 'Unknown',
+    abbreviation:t.abbreviation || t.tla || '', logo:t.logo || t.logos?.[0]?.href || t.crest || '' };
+}
+function normalizeEspnFixture(ev, compCode){
+  const comp=ev?.competitions?.[0] || {};
+  const rows=comp.competitors || [];
+  const home=rows.find(x=>x.homeAway==='home') || rows[0];
+  const away=rows.find(x=>x.homeAway==='away') || rows[1];
+  if(!ev?.id || !ev.date || !home || !away) return null;
+  const type=comp.status?.type || ev.status?.type || {};
+  const finished=type.completed===true || /FULL_TIME|FINAL/i.test(type.name||'');
+  const live=type.state==='in';
+  return {
+    id:String(ev.id), provider:'espn', providerFixtureId:`espn:${compCode}:${ev.id}`,
+    competitionCode:compCode, competition:COMP_BY_CODE[compCode]?.name || compCode,
+    kind:COMP_BY_CODE[compCode]?.kind || 'other', kickoff:new Date(ev.date).toISOString(),
+    home:fixtureTeam(home), away:fixtureTeam(away),
+    venue:comp.venue?.fullName || comp.venue?.name || null,
+    city:comp.venue?.address?.city || null, country:comp.venue?.address?.country || null,
+    status:finished?'finished':live?'live':'scheduled', statusLabel:type.description || type.shortDetail || type.name || 'Scheduled',
+    score:finished||live?{home:num(home.score?.value ?? home.score),away:num(away.score?.value ?? away.score)}:null,
+    odds:null, oddsSource:null,
+  };
+}
+function parseApiFootballOdds(payload){
+  const bookmaker=payload?.response?.[0]?.bookmakers?.[0];
+  if(!bookmaker) return null;
+  const bet=name=>(bookmaker.bets||[]).find(b=>normalizeName(b.name)===normalizeName(name));
+  const value=(b,label)=>num((b?.values||[]).find(v=>normalizeName(v.value)===normalizeName(label))?.odd);
+  const winner=bet('Match Winner'), goals=bet('Goals Over/Under'), btts=bet('Both Teams Score');
+  const odds={home:value(winner,'Home'),draw:value(winner,'Draw'),away:value(winner,'Away'),
+    goalLine:2.5,over:value(goals,'Over 2.5'),under:value(goals,'Under 2.5'),
+    bttsYes:value(btts,'Yes'),bttsNo:value(btts,'No')};
+  return Object.values(odds).some(v=>v!=null && v>1) ? {odds,source:`API-Football · ${bookmaker.name || 'bookmaker'}`} : null;
+}
+function normalizeApiFootballFixture(row, compCode){
+  const f=row?.fixture || {};
+  if(!f.id || !f.date || !row.teams?.home || !row.teams?.away) return null;
+  const statusCode=f.status?.short || '';
+  const finished=['FT','AET','PEN'].includes(statusCode);
+  const live=['1H','HT','2H','ET','BT','P','LIVE'].includes(statusCode);
+  return { id:String(f.id), provider:'api-football', providerFixtureId:`api-football:${compCode}:${f.id}`,
+    competitionCode:compCode, competition:row.league?.name || COMP_BY_CODE[compCode]?.name || compCode,
+    kind:COMP_BY_CODE[compCode]?.kind || 'other', kickoff:new Date(f.date).toISOString(),
+    home:fixtureTeam(row.teams.home), away:fixtureTeam(row.teams.away),
+    venue:f.venue?.name || null, city:f.venue?.city || null, country:row.league?.country || null,
+    status:finished?'finished':live?'live':'scheduled', statusLabel:f.status?.long || statusCode || 'Scheduled',
+    score:finished||live?{home:num(row.goals?.home),away:num(row.goals?.away)}:null, odds:null, oddsSource:null };
+}
+function normalizeFootballDataFixture(row, compCode){
+  if(!row?.id || !row.utcDate || !row.homeTeam || !row.awayTeam) return null;
+  const finished=row.status==='FINISHED';
+  const live=['IN_PLAY','PAUSED'].includes(row.status);
+  const rawOdds=row.odds || {};
+  const odds={home:num(rawOdds.homeWin),draw:num(rawOdds.draw),away:num(rawOdds.awayWin)};
+  const hasOdds=Object.values(odds).some(v=>v!=null&&v>1);
+  return { id:String(row.id), provider:'football-data', providerFixtureId:`football-data:${compCode}:${row.id}`,
+    competitionCode:compCode, competition:row.competition?.name || COMP_BY_CODE[compCode]?.name || compCode,
+    kind:COMP_BY_CODE[compCode]?.kind || 'other', kickoff:new Date(row.utcDate).toISOString(),
+    home:fixtureTeam(row.homeTeam), away:fixtureTeam(row.awayTeam), venue:row.venue || null,
+    city:null, country:row.competition?.area?.name || null,
+    status:finished?'finished':live?'live':'scheduled', statusLabel:String(row.status||'Scheduled').replaceAll('_',' '),
+    score:finished||live?{home:num(row.score?.fullTime?.home),away:num(row.score?.fullTime?.away)}:null,
+    odds:hasOdds?odds:null, oddsSource:hasOdds?'football-data.org odds add-on':null };
+}
+function monthsInRange(fromMs,toMs){
+  const months=[]; const d=new Date(fromMs); d.setUTCDate(1); d.setUTCHours(0,0,0,0);
+  while(d.getTime()<=toMs){
+    months.push(`${d.getUTCFullYear()}${String(d.getUTCMonth()+1).padStart(2,'0')}`);
+    d.setUTCMonth(d.getUTCMonth()+1);
+  }
+  return months;
+}
+async function espnFixtures(comp, fromMs, toMs){
+  const rows=[];
+  for(const month of monthsInRange(fromMs,toMs)){
+    const {value}=await cachedJson(`espn:fixtures:${comp.code}:${month}`,TTL.fixtures,async()=>{
+      const data=await fetchJson(`${ESPN_BASE}/${comp.code}/scoreboard?dates=${month}&limit=500`);
+      return (data.events||[]).map(ev=>normalizeEspnFixture(ev,comp.code)).filter(Boolean);
+    });
+    rows.push(...value);
+  }
+  return rows;
+}
+async function providerFixtures(comp, fromMs, toMs){
+  const from=new Date(fromMs).toISOString().slice(0,10), to=new Date(toMs).toISOString().slice(0,10);
+  if(API_FOOTBALL_KEY && API_FOOTBALL_LEAGUES[comp.code]){
+    try{
+      const league=API_FOOTBALL_LEAGUES[comp.code];
+      const data=await apiFootball(`/fixtures?league=${league}&season=${seasonYear()}&from=${from}&to=${to}`,TTL.fixtures);
+      const rows=(data?.response||[]).map(r=>normalizeApiFootballFixture(r,comp.code)).filter(Boolean);
+      if(rows.length) return {rows,source:'API-Football (server key, cached 6h)'};
+    }catch(_){/* fall through to ESPN */}
+  }
+  if(FOOTBALL_DATA_KEY && FOOTBALL_DATA_CODES[comp.code]){
+    try{
+      const code=FOOTBALL_DATA_CODES[comp.code];
+      const data=await footballData(`/competitions/${code}/matches?dateFrom=${from}&dateTo=${to}`,TTL.fixtures);
+      const rows=(data?.matches||[]).map(r=>normalizeFootballDataFixture(r,comp.code)).filter(Boolean);
+      if(rows.length) return {rows,source:'football-data.org (server key, cached 6h)'};
+    }catch(_){/* fall through to ESPN */}
+  }
+  return {rows:await espnFixtures(comp,fromMs,toMs),source:'ESPN public scoreboard via KDB backend cache (6h; odds left manual)'};
+}
+async function enrichApiFootballOdds(fixtures){
+  if(!API_FOOTBALL_KEY) return fixtures;
+  const candidates=fixtures.filter(f=>f.provider==='api-football').slice(0,12);
+  for(const fixture of candidates){
+    try{
+      const parsed=parseApiFootballOdds(await apiFootball(`/odds?fixture=${encodeURIComponent(fixture.id)}`,TTL.fixtures));
+      if(parsed){ fixture.odds=parsed.odds; fixture.oddsSource=parsed.source; }
+    }catch(_){/* odds stay manual */}
+  }
+  return fixtures;
+}
+async function listFixtures({competition='',scope='all',q='',days=14,fromMs,toMs}){
+  const comps=fixtureCompetitions(competition,scope);
+  const single=competition && COMP_BY_CODE[competition];
+  let rows=[], sources=new Set();
+  for(const comp of comps){
+    try{
+      const result=single ? await providerFixtures(comp,fromMs,toMs)
+        : {rows:await espnFixtures(comp,fromMs,toMs),source:'ESPN public scoreboard via KDB backend cache (6h; odds left manual)'};
+      rows.push(...result.rows); sources.add(result.source);
+    }catch(_){/* one unavailable competition must not break the picker */}
+  }
+  const needle=normalizeName(q);
+  const seen=new Map();
+  for(const f of rows){
+    const t=Date.parse(f.kickoff);
+    if(!(t>=fromMs && t<=toMs) || f.status==='finished') continue;
+    if(needle && !normalizeName(`${f.home.name} ${f.away.name} ${f.competition}`).includes(needle)) continue;
+    seen.set(f.providerFixtureId,f);
+  }
+  rows=[...seen.values()].sort((a,b)=>Date.parse(a.kickoff)-Date.parse(b.kickoff)).slice(0,120);
+  if(single) rows=await enrichApiFootballOdds(rows);
+  return {fixtures:rows,source:[...sources].join(' + ') || 'No provider data available',
+    generatedAt:new Date().toISOString(),from:new Date(fromMs).toISOString(),to:new Date(toMs).toISOString(),
+    days,competition:competition||null,scope,query:q||null,cacheTtlSeconds:TTL.fixtures/1000,
+    oddsNote:API_FOOTBALL_KEY||FOOTBALL_DATA_KEY?'Provider odds are prefilled only when supplied and labelled; otherwise enter odds manually.':'ESPN fallback: odds are not prefilled; enter odds manually.'};
+}
+async function fixtureResult(provider,competition,fixtureId){
+  if(provider==='api-football' && API_FOOTBALL_KEY){
+    const data=await apiFootball(`/fixtures?id=${encodeURIComponent(fixtureId)}`,60e3);
+    const f=normalizeApiFootballFixture(data?.response?.[0],competition);
+    if(f) return f;
+  }
+  if(provider==='football-data' && FOOTBALL_DATA_KEY){
+    const data=await footballData(`/matches/${encodeURIComponent(fixtureId)}`,60e3);
+    const f=normalizeFootballDataFixture(data,competition);
+    if(f) return f;
+  }
+  const detail=await espnMatchDetail(competition,fixtureId);
+  const home=detail.teams.find(t=>t.homeAway==='home') || detail.teams[0];
+  const away=detail.teams.find(t=>t.homeAway==='away') || detail.teams[1];
+  const finished=/full time|final/i.test(detail.status||'');
+  return {id:String(fixtureId),provider:'espn',providerFixtureId:`espn:${competition}:${fixtureId}`,
+    competitionCode:competition,competition:detail.competition,kickoff:detail.date,
+    home:home?{id:home.id,name:home.name,logo:home.logo}:null,
+    away:away?{id:away.id,name:away.name,logo:away.logo}:null,
+    venue:detail.venue,status:finished?'finished':'scheduled',statusLabel:detail.status,
+    score:home&&away&&home.score!=null&&away.score!=null?{home:home.score,away:away.score}:null,
+    odds:null,oddsSource:null,source:detail.source,cached:detail.cached};
 }
 
 function competitionsForTeam(team, scope){
@@ -621,7 +817,7 @@ const server=http.createServer(async (req,res)=>{
     if(url.pathname==='/api/team-lab/health'){
       return send(res,200,{ok:true,service:'kdb-team-lab',season:seasonYear(),
         providers:{espn:'fallback',apiFootball:API_FOOTBALL_KEY?'configured':'not configured',
-          footballData:FOOTBALL_DATA_KEY?'configured':'not configured'},ttlSeconds:{catalog:TTL.catalog/1000,schedule:TTL.schedule/1000,analysis:TTL.analysis/1000,summary:TTL.summary/1000},refreshCooldownSeconds:REFRESH_COOLDOWN_MS/1000,time:new Date().toISOString()});
+          footballData:FOOTBALL_DATA_KEY?'configured':'not configured'},ttlSeconds:{catalog:TTL.catalog/1000,schedule:TTL.schedule/1000,analysis:TTL.analysis/1000,fixtures:TTL.fixtures/1000,summary:TTL.summary/1000},refreshCooldownSeconds:REFRESH_COOLDOWN_MS/1000,time:new Date().toISOString()});
     }
     if(url.pathname==='/api/team-lab/competitions'){
       return send(res,200,{competitions:COMPETITIONS,scopes:[...SCOPES],
@@ -636,6 +832,37 @@ const server=http.createServer(async (req,res)=>{
       return send(res,200,{teams:rows,source:'ESPN public catalog (cached 24h)',season:seasonYear()});
     }
 
+    if(url.pathname==='/api/team-lab/fixtures'){
+      const competition=String(url.searchParams.get('competition')||'');
+      const scope=String(url.searchParams.get('scope')||'all');
+      const q=String(url.searchParams.get('q')||'').trim();
+      if(competition && !COMP_BY_CODE[competition]) return send(res,400,{error:'unsupported competition'});
+      if(!SCOPES.has(scope)) return send(res,400,{error:'invalid scope'});
+      if(q.length>60) return send(res,400,{error:'query too long'});
+      const daysRaw=Number(url.searchParams.get('days')||14);
+      if(!Number.isInteger(daysRaw)||daysRaw<1||daysRaw>14) return send(res,400,{error:'days must be 1-14'});
+      const now=Date.now();
+      let fromMs=now-2*3600e3, toMs=now+daysRaw*24*3600e3;
+      const dateFrom=String(url.searchParams.get('dateFrom')||'');
+      const dateTo=String(url.searchParams.get('dateTo')||'');
+      if(dateFrom||dateTo){
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(dateFrom)||!/^\d{4}-\d{2}-\d{2}$/.test(dateTo))
+          return send(res,400,{error:'dateFrom/dateTo must be YYYY-MM-DD'});
+        fromMs=Date.parse(dateFrom+'T00:00:00Z'); toMs=Date.parse(dateTo+'T23:59:59Z');
+        if(!Number.isFinite(fromMs)||!Number.isFinite(toMs)||toMs<fromMs||toMs-fromMs>14*24*3600e3)
+          return send(res,400,{error:'date range must be within 14 days'});
+      }
+      return send(res,200,await listFixtures({competition,scope,q,days:daysRaw,fromMs,toMs}));
+    }
+    if(url.pathname==='/api/team-lab/fixtures/result'){
+      const provider=String(url.searchParams.get('provider')||'espn');
+      const competition=String(url.searchParams.get('competition')||'');
+      const fixtureId=String(url.searchParams.get('fixtureId')||'');
+      if(!['espn','api-football','football-data'].includes(provider)) return send(res,400,{error:'unsupported provider'});
+      if(!COMP_BY_CODE[competition]) return send(res,400,{error:'unsupported competition'});
+      if(!/^[A-Za-z0-9-]{1,32}$/.test(fixtureId)) return send(res,400,{error:'invalid fixtureId'});
+      return send(res,200,await fixtureResult(provider,competition,fixtureId));
+    }
     if(url.pathname==='/api/team-lab/match'){
       const competition=String(url.searchParams.get('competition')||'');
       const eventId=String(url.searchParams.get('eventId')||'');
@@ -689,4 +916,4 @@ const server=http.createServer(async (req,res)=>{
   }
 });
 if(require.main===module) server.listen(PORT,'0.0.0.0',()=>console.log(`KDB Team Lab API on ${PORT}`));
-module.exports={server,aggregate,seasonProfile,previousMatches,normalizeMatchDetail,probabilities,styleProfile,seasonYear,COMPETITIONS,TTL,REFRESH_COOLDOWN_MS};
+module.exports={server,aggregate,seasonProfile,previousMatches,normalizeMatchDetail,normalizeEspnFixture,normalizeApiFootballFixture,normalizeFootballDataFixture,parseApiFootballOdds,fixtureCompetitions,probabilities,styleProfile,seasonYear,COMPETITIONS,CUPS,TTL,REFRESH_COOLDOWN_MS};

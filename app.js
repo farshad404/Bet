@@ -374,13 +374,13 @@ function renderMatchCard(m) {
   return `<div class="match-card status-${m.status}" style="position:relative">
     ${isSettled ? '<span class="match-settled-badge">✓ SETTLED</span>' : ''}
     <div class="match-header">
-      <div class="match-meta">${dateStr}${seasonName?' · '+escHtml(seasonName):''}${m.category?' · '+escHtml(m.category):''}</div>
+      <div class="match-meta">${dateStr}${seasonName?' · '+escHtml(seasonName):''}${m.category?' · '+escHtml(m.category):''}${m.providerFixtureId?' · ⇩ API':''}</div>
       <span class="match-status-badge">${m.status==='finished'?'✓ Finished':'⏳ Upcoming'}</span>
     </div>
     <div class="match-body">
       <div class="match-teams">
         <div class="team-info">
-          <div class="team-emoji">${m.homeEmoji||'🟢'}</div>
+          <div class="team-emoji">${m.providerHomeLogo?`<img class="provider-team-logo" src="${escHtml(m.providerHomeLogo)}" alt="" loading="lazy">`:(m.homeEmoji||'🟢')}</div>
           <div class="team-name">${escHtml(m.homeTeam)}</div>
         </div>
         <div>
@@ -390,12 +390,13 @@ function renderMatchCard(m) {
             : `<div class="match-score tbd">TBD</div>`}
         </div>
         <div class="team-info">
-          <div class="team-emoji">${m.awayEmoji||'🔵'}</div>
+          <div class="team-emoji">${m.providerAwayLogo?`<img class="provider-team-logo" src="${escHtml(m.providerAwayLogo)}" alt="" loading="lazy">`:(m.awayEmoji||'🔵')}</div>
           <div class="team-name">${escHtml(m.awayTeam)}</div>
         </div>
       </div>
       ${oddsPills}
     </div>
+    <div id="providerResult-${m.id}"></div>
     <div class="match-footer">
       <div class="prediction-dist" title="Bets on this match">
         <div class="pred-dist-item"><span class="pred-dist-label">BETS</span><span class="pred-dist-pct" style="color:var(--gold)">${matchBets.length}</span></div>
@@ -405,6 +406,7 @@ function renderMatchCard(m) {
       <div class="flex gap-8">
         ${(!window.Auth || Auth.isAdmin() || (window.SeasonAccess && SeasonAccess.canManageMatch(m))) ? `<button class="btn-icon" title="Edit Match" onclick="editMatch('${m.id}')">✏️</button>` : ''}
         ${(!window.Auth || Auth.isAdmin() || (window.SeasonAccess && SeasonAccess.canManageMatch(m))) && m.status==='upcoming' ? `<button class="odds-edit-btn" onclick="openQuickOdds('${m.id}')">📊 Odds</button>` : ''}
+        ${m.providerFixtureId && m.status==='upcoming' && (!window.Auth || Auth.isAdmin() || (window.SeasonAccess && SeasonAccess.canManageMatch(m))) ? `<button class="odds-edit-btn" onclick="FixtureImport.checkResult('${m.id}')">↻ Check result</button>` : ''}
         <button class="bet-match-btn" title="Place Bets" onclick="openBetModal('${m.id}')">💰 Bet</button>
         ${(!window.Auth || Auth.isAdmin() || (window.SeasonAccess && SeasonAccess.canManageMatch(m))) && m.status==='finished' && matchBets.length > 0 ? `<button class="odds-edit-btn" style="background:rgba(0,230,118,0.1);border-color:rgba(0,230,118,0.3);color:var(--accent)" onclick="openSettlementPanel('${m.id}')">⚡ Settle</button>` : ''}
         ${(!window.Auth || Auth.isAdmin() || (window.SeasonAccess && SeasonAccess.canManageMatch(m))) ? `<button class="btn-icon" title="Delete" onclick="deleteMatch('${m.id}')" style="color:var(--loss)">🗑️</button>` : ''}
@@ -425,6 +427,20 @@ function saveMatch() {
   const homeEmoji = document.getElementById('homeEmoji').value.trim();
   const awayEmoji = document.getElementById('awayEmoji').value.trim();
   const seasonId = document.getElementById('matchSeason').value || null;
+  const providerMeta = {
+    providerFixtureId: document.getElementById('providerFixtureId')?.value || null,
+    provider: document.getElementById('providerName')?.value || null,
+    providerCompetitionCode: document.getElementById('providerCompetitionCode')?.value || null,
+    providerHomeTeamId: document.getElementById('providerHomeTeamId')?.value || null,
+    providerAwayTeamId: document.getElementById('providerAwayTeamId')?.value || null,
+    providerHomeLogo: document.getElementById('providerHomeLogo')?.value || null,
+    providerAwayLogo: document.getElementById('providerAwayLogo')?.value || null,
+    providerVenue: document.getElementById('providerVenue')?.value || null,
+    providerOddsSource: document.getElementById('providerOddsSource')?.value || null,
+  };
+  if (providerMeta.providerFixtureId && db.matches.some(m=>m.providerFixtureId===providerMeta.providerFixtureId && m.id!==id)) {
+    toast('This API fixture is already added','warn'); return;
+  }
 
   if (!homeTeam || !awayTeam) { toast('Please enter both team names','warn'); return; }
 
@@ -447,7 +463,7 @@ function saveMatch() {
     const m = db.matches.find(m=>m.id===id);
     if (m) {
       const wasUpcoming = m.status === 'upcoming';
-      Object.assign(m, {homeTeam,awayTeam,date:matchDate,status,category,homeEmoji,awayEmoji,seasonId,homeScore,awayScore,odds});
+      Object.assign(m, {homeTeam,awayTeam,date:matchDate,status,category,homeEmoji,awayEmoji,seasonId,homeScore,awayScore,odds}, providerMeta);
       // AUTO-SETTLE: if match just became finished, settle all pending bets
       if (wasUpcoming && status === 'finished') {
         const settled = settleBetsForMatch(m);
@@ -456,7 +472,7 @@ function saveMatch() {
     }
     toast('Match updated ✓','success');
   } else {
-    const nm = { id:'m'+Date.now(), homeTeam, awayTeam, date:matchDate, status, category, homeEmoji, awayEmoji, seasonId, homeScore, awayScore, odds };
+    const nm = { id:'m'+Date.now(), homeTeam, awayTeam, date:matchDate, status, category, homeEmoji, awayEmoji, seasonId, homeScore, awayScore, odds, ...providerMeta };
     db.matches.push(nm);
     // AUTO-SETTLE if added directly as finished
     if (status === 'finished') settleBetsForMatch(nm);
@@ -482,6 +498,15 @@ function editMatch(id) {
   document.getElementById('homeEmoji').value = m.homeEmoji||'';
   document.getElementById('awayEmoji').value = m.awayEmoji||'';
   document.getElementById('matchSeason').value = m.seasonId || '';
+  const setHidden=(id,v)=>{const el=document.getElementById(id);if(el)el.value=v||'';};
+  setHidden('providerFixtureId',m.providerFixtureId); setHidden('providerName',m.provider);
+  setHidden('providerCompetitionCode',m.providerCompetitionCode); setHidden('providerHomeTeamId',m.providerHomeTeamId);
+  setHidden('providerAwayTeamId',m.providerAwayTeamId); setHidden('providerHomeLogo',m.providerHomeLogo);
+  setHidden('providerAwayLogo',m.providerAwayLogo); setHidden('providerVenue',m.providerVenue);
+  setHidden('providerOddsSource',m.providerOddsSource);
+  const importNote=document.getElementById('fixtureImportNote');
+  if(importNote){importNote.style.display=m.providerFixtureId?'block':'none';
+    importNote.textContent=m.providerFixtureId?('⇩ API fixture · '+(m.provider||'provider')+(m.providerVenue?' · '+m.providerVenue:'')+(m.providerOddsSource?' · Odds: '+m.providerOddsSource:' · Odds manual')):'';}
   // populate odds (Part 2)
   const o = m.odds || {};
   document.getElementById('oddsHome').value     = o.home     || '';
@@ -959,6 +984,10 @@ function openAddMatchModal() {
   document.getElementById('homeEmoji').value = '';
   document.getElementById('awayEmoji').value = '';
   document.getElementById('matchSeason').value = db.currentSeason || '';
+  ['providerFixtureId','providerName','providerCompetitionCode','providerHomeTeamId','providerAwayTeamId','providerHomeLogo','providerAwayLogo','providerVenue','providerOddsSource']
+    .forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  const importNote=document.getElementById('fixtureImportNote');
+  if(importNote){importNote.style.display='none';importNote.textContent='';}
   const allBox = document.getElementById('matchAllSeasons');
   if (allBox) allBox.checked = false;
   const defaults = { oddsHome:'2.00', oddsDraw:'3.20', oddsAway:'2.80',

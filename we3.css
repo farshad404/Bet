@@ -747,3 +747,29 @@ a{color:#ffd400}
   .tl-match-detail{min-width:720px}
   .tl-match-title{font-size:11px}
 }
+
+/* API fixture import */
+.fixture-import-open{width:100%;min-height:48px;margin:12px 0}
+.fixture-import-note{background:rgba(255,212,0,.10);border:2px solid #ffd400;color:#ffd400;padding:10px 12px;margin-bottom:14px;font-weight:700;line-height:1.4}
+[data-theme="light"] .fixture-import-note{color:#0d3380}
+.fixture-filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.fixture-source{color:var(--text-secondary);font-weight:700;margin:14px 0}
+.fixture-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.fixture-card{background:var(--we-panel-soft);border:2px solid var(--border);box-shadow:var(--we-bevel),var(--shadow-sm);padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.fixture-meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:#ffd400;font-weight:800;text-transform:uppercase;letter-spacing:.5px}
+[data-theme="light"] .fixture-meta{color:#0d3380}
+.fixture-teams{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px}
+.fixture-team{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;min-width:0}
+.fixture-team img,.provider-team-logo{width:48px;height:48px;object-fit:contain;background:rgba(255,255,255,.08);border:2px solid var(--border);padding:4px}
+.fixture-team strong{overflow-wrap:anywhere;line-height:1.25}
+.fixture-vs{font-family:var(--font-display);color:#ffd400;text-shadow:2px 2px 0 #000}
+[data-theme="light"] .fixture-vs{color:#0d3380;text-shadow:2px 2px 0 rgba(255,212,0,.8)}
+.fixture-sub{color:var(--text-secondary);line-height:1.4;overflow-wrap:anywhere}
+.fixture-import-btn{margin-top:auto;min-height:48px;width:100%}
+.provider-result{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:2px solid rgba(255,212,0,.45);padding:10px 14px;color:#ffd400;font-weight:700}
+[data-theme="light"] .provider-result{color:#0d3380}
+@media(max-width:640px){
+  .fixture-filter-grid,.fixture-list{grid-template-columns:1fr}
+  .fixture-import-modal{max-height:94dvh}
+  .fixture-teams{gap:6px}.fixture-team img{width:42px;height:42px}
+}

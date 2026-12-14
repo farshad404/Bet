@@ -21,6 +21,20 @@ breakeven rate, settled-only ROI, units, profit, max drawdown, losing
 streak and current bankroll, plus a bankroll-growth chart and filters
 (method, market, league, odds, date, paper/real).
 
+## API fixture import
+
+Matches and Dashboard have **IMPORT FROM API** beside Add Match (also inside
+the Add Match modal). The picker lists upcoming fixtures for the next 7 or
+14 days, with competition/scope, optional start date, and team search.
+Selecting a fixture fills home/away teams, Tehran kickoff, competition,
+provider ids/logos/venue, and stores the provider fixture id on the match;
+the same fixture is marked **ALREADY ADDED** and duplicate saves are blocked.
+Season remains optional and the user still chooses method/bet. ESPN fallback
+does not prefill odds, so odds stay manual; when a keyed provider supplies
+odds they are prefilled only with a clear provider/bookmaker label. Imported
+upcoming matches have **Check result**; applying a finished provider score is
+a separate user action and does not auto-settle bets.
+
 ## Team Lab
 
 Search and compare two teams across all competitions, league only,
@@ -38,8 +52,8 @@ schedule/analysis cache with a five-minute cooldown.
 
 Backend: `backend/` is a dependency-free Node service deployed as the
 `kdb-team-lab-api` container on the same VPS. Caddy routes same-origin
-`/api/team-lab/*` to it. It caches aggressively (catalog 24h, schedules
-and analysis 6h, finished-match stats 7d), rate-limits clients and provider calls,
+`/api/team-lab/*` to it. It caches aggressively (catalog 24h, schedules,
+analysis and fixture lists 6h, finished-match stats 7d), rate-limits clients and provider calls,
 validates ids/scopes, and only calls fixed provider hosts.
 
 Data sources:
@@ -48,10 +62,12 @@ Data sources:
   leagues and UEFA competitions. Injuries are not in this fallback; match lineups are shown when ESPN supplies them, and xG is shown as unavailable rather than estimated.
 - API-Football is the primary enrichment adapter when
   `API_FOOTBALL_KEY` is set in the server-only `backend/.env`
-  (`chmod 600`, never committed). It is used for xG only when the
-  provider returns expected-goals fixture statistics.
-- football-data.org adapter status activates with `FOOTBALL_DATA_KEY`
-  in the same server env file.
+  (`chmod 600`, never committed). For a single mapped competition it can
+  supply fixture import and labelled odds, and it is used for xG only when
+  the provider returns expected-goals fixture statistics.
+- football-data.org activates with `FOOTBALL_DATA_KEY` in the same server
+  env file for mapped-competition fixture import/result checks when
+  API-Football is not configured.
 
 To add a free API-Football key later: create the key in your own
 API-Football account, put it only in `/root/kdb-api/.env` on the server
